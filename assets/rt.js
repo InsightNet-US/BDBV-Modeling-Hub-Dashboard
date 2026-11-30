@@ -4,16 +4,15 @@
    (pipeline/summarize.py rt_summary); models that sent only Rt are in the round with no case output.
    - Rt over time (upper left, drawRtTime): each ticked Rt model's estimates for the selected location at
      every target end date it gave (week 0 and, for some teams, earlier weeks). Each week is a box plot (thin 95%
-     bar, 50% box, median dot), the models side by side within the week; a model's medians in consecutive
-     weeks are joined by a line. A dark line marks Rt = 1, the growing side
-     tinted orange and the declining side teal. The mapped week is highlighted; clicking a week maps it,
-     clicking a model's box plot or line (or legend chip) puts that model on the map.
+     bar, 50% box, median dot), the models side by side within the week (weeks are not joined). A dark line
+     marks Rt = 1, the growing side tinted orange and the declining side teal. The mapped week is highlighted;
+     clicking a week maps it, clicking a model's box plot (or legend chip) puts that model on the map.
    - Rt by location (lower left, drawRtLoc): the map model's estimates for the mapped week, one row per
      location (the country and provinces, or the zones of the selected province on the zone layer), sorted
      by median, with the same Rt = 1 line; a click selects the location. */
 const RI = { lo95: 0, lo50: 1, med: 2, hi50: 3, hi95: 4 };
 const RT_UP = '#e07b39', RT_DOWN = '#2a9d8f';   // trend tab's increase / decrease colours
-// intervals kept faint so the medians and their lines carry the chart: 95% bar, 50% box fill and edge opacity
+// intervals kept faint so the medians carry the chart: 95% bar, 50% box fill and edge opacity
 const RT_IV = { w95: 0.35, fill50: 0.15, edge50: 0.45 };
 /** {dates, q, p_gt1} for a model and location in the current round, or null */
 function rtLoc(id, loc) { const m = S.round && S.round.models[id]; return (m && m.rt && m.rt[loc]) || null; }
@@ -94,13 +93,11 @@ function drawRtTime() {
   s += `<text x="${mL + 5}" y="${H - mB - 5}" style="font-size:9px;font-style:italic;fill:${RT_DOWN}">${t('rt.declining')}</text>`;
 
   // each series: a box plot per week (thin 95% bar, 50% box, median dot), every model at its own offset in
-  // the week so the boxes sit side by side; medians of consecutive weeks joined by a line
+  // the week so the boxes sit side by side
   const n = sel.length, bw = Math.max(6, Math.min(18, slot * 0.8 / n)), off = k => (k - (n - 1) / 2) * bw;
   const arrow = (xx, col) => `<path d="M${xx - 3.5} ${yOf(y1) + 5} L${xx} ${yOf(y1)} L${xx + 3.5} ${yOf(y1) + 5} Z" fill="${col}"/>`;
   sel.forEach((x, k) => { const col = modelColor(x.id), q = x.d.q, ds = x.d.dates, xx = i => xOf(ds[i]) + off(k);
     let g = '';
-    ds.forEach((w, i) => { if (i && addDays(ds[i - 1], 7) === w)
-      g += `<line x1="${xx(i - 1)}" y1="${yOf(q[i - 1][RI.med])}" x2="${xx(i)}" y2="${yOf(q[i][RI.med])}" stroke="${col}" stroke-width="1.8"/>`; });
     ds.forEach((w, i) => { const c = xx(i);
       g += `<line x1="${c}" y1="${yOf(q[i][RI.lo95])}" x2="${c}" y2="${yOf(q[i][RI.hi95])}" stroke="${col}" stroke-width="1.5" opacity="${RT_IV.w95}"/>`;
       g += `<rect x="${c - bw * 0.3}" y="${yOf(q[i][RI.hi50])}" width="${bw * 0.6}" height="${Math.max(1, yOf(q[i][RI.lo50]) - yOf(q[i][RI.hi50]))}" fill="${col}" fill-opacity="${RT_IV.fill50}" stroke="${col}" stroke-opacity="${RT_IV.edge50}" stroke-width="1.2"/>`;
