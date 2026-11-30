@@ -15,7 +15,7 @@ import pandas as pd
 
 import config
 import hub_io
-from summarize import d, iso, last_complete_week, pool_members, rt_summary, samples_matrix, select_as_of, \
+from summarize import d, iso, last_complete_week, pool_members, rt_ensemble, rt_quantile_functions, rt_summarize, samples_matrix, select_as_of, \
     summarize_location, validate_submission
 
 
@@ -217,6 +217,28 @@ def attach_rt(models_out: dict, rt_by_model: dict[str, dict]) -> bool:
     return any_rt
 
 
+def attach_rt_ensemble(models_out: dict, rt_qf: dict[str, dict], never_pool=(), source: str = "auto",
+                       hub_ensemble_id: str | None = None,
+                       min_models: int = config.ENSEMBLE_MIN_MODELS) -> tuple[str | None, str | None]:
+    """R_t ensemble for one round. rt_qf: model_id -> rt_quantile_functions output. A hub ensemble that sent
+    R_t is used as in resolve_ensemble; otherwise the dashboard averages the quantiles of the other R_t models
+    (summarize.rt_ensemble) and puts the result under models_out[DASHBOARD_ENSEMBLE_ID]["rt"], with the
+    pooled ids in ["rt_members"] beside it (an entry with no case output gets `locations: {}`).
+    Returns (id, source), or (None, None) when no location and week reaches `min_models`."""
+    submitters = [m for m, qf in rt_qf.items() if qf]
+    src, eid = resolve_ensemble(source, hub_ensemble_id, submitters, warn=lambda m: None)
+    if src != "dashboard":
+        return (src, eid) if eid else (None, None)
+    members = sorted(m for m in submitters if m not in set(never_pool))
+    ens = rt_ensemble({m: rt_qf[m] for m in members}, min_models)
+    if not ens:
+        return None, None
+    entry = models_out.setdefault(eid, {"locations": {}})
+    entry["rt"] = ens
+    entry["rt_members"] = members
+    return src, eid
+
+
 def default_metadata(mid: str) -> dict:
     """Metadata for a model without a hub metadata file."""
     return {"model_id": mid, "team_name": mid.split("-")[0], "team_abbr": mid.split("-")[0],
@@ -230,6 +252,7 @@ def dashboard_ensemble_metadata() -> dict:
             "model_name": "BDBV dashboard ensemble", "model_abbr": "dashboard-ensemble",
             "methods": "", "data_inputs": "", "website_url": "", "repo_url": "", "license": "",
             "ensemble_of_hub_models": True, "computed_by": "dashboard", "ensemble_method": "linear_pool",
+            "rt_ensemble_method": "quantile_mean",
             "min_models": config.ENSEMBLE_MIN_MODELS}
 
 
@@ -261,11 +284,15 @@ def main() -> int:
     real_files = hub_io.drop_non_designated(hub_io.list_model_output_files(hub), metadata)
     n_real = 0
     rt_subs: dict[tuple[str, str], dict] = {}
+    rt_qf: dict[tuple[str, str], dict] = {}
     for model_id, ref, path in real_files:
         raw = hub_io.read_submission_file(path)
         rt = hub_io.read_rt_submission(path, warn=lambda m: print(f"NOTE {m}"), raw=raw)
         if rt is not None:
-            rt_subs[(model_id, ref)] = rt_summary(rt, allowed, name=path.name)
+            qf = rt_quantile_functions(rt, allowed, name=path.name)
+            if qf:
+                rt_qf[(model_id, ref)] = qf
+                rt_subs[(model_id, ref)] = rt_summarize(qf)
         df = hub_io.read_sample_submission(path, warn=lambda m: print(f"NOTE {m}"), raw=raw)
         if df is None:
             continue
@@ -322,6 +349,13 @@ def main() -> int:
                 print(f"WARN round {ref}: no location with >= {config.ENSEMBLE_MIN_MODELS} models; no ensemble")
                 ens_source, ens_id = None, None
         has_rt = attach_rt(models_out, {mid: rt for (mid, r), rt in rt_subs.items() if r == ref})
+        rt_src, rt_ens_id = attach_rt_ensemble(models_out, {mid: qf for (mid, r), qf in rt_qf.items() if r == ref},
+                                               never_pool, config.ENSEMBLE_SOURCE, hub_ensemble_id)
+        if rt_src == "dashboard":
+            metadata[rt_ens_id] = dashboard_ensemble_metadata()
+        if has_rt:
+            print(f"round {ref}: R_t ensemble: {rt_src or 'none'}"
+                  + (f" ({len(models_out[rt_ens_id].get('rt', {}))} locations)" if rt_ens_id else ""))
         for mid in models_out:
             metadata.setdefault(mid, default_metadata(mid))
         weeks_all = saturdays(min(week_union), max(week_union))
@@ -337,6 +371,7 @@ def main() -> int:
         rounds_out.append({"reference_date": ref, "as_of": as_of, "as_of_fallback": fallback,
                            "models": sorted(models_out), "n_models": len(models_out),
                            "ensemble_model_id": ens_id, "ensemble_source": ens_source, "trend_grid": True, "rt": has_rt,
+                           "rt_ensemble_model_id": rt_ens_id, "rt_ensemble_source": rt_src,
                            "n_zone_models": sum(1 for m in models_out.values()
                                                 if any(type_of.get(l) == "health zone" for l in m["locations"]))})
         size_kb = (out_dir / "rounds" / f"{ref}.json").stat().st_size // 1024

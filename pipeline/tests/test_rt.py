@@ -10,8 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import config  # noqa: E402
 import hub_io  # noqa: E402
-from build import attach_rt  # noqa: E402
-from summarize import rt_p_above, rt_quantiles, rt_summary  # noqa: E402
+from build import attach_rt, attach_rt_ensemble  # noqa: E402
+from summarize import rt_ensemble, rt_p_above, rt_quantile_functions, rt_quantiles, rt_summarize, rt_summary  # noqa: E402
 
 R = "2026-11-28"
 HUB_LEVELS = [0.01, 0.025, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7,
@@ -87,3 +87,66 @@ def test_attach_rt_adds_rt_only_models():
     assert "rt" in models_out["A"] and "rt" not in models_out["B"]
     assert models_out["C"] == {"locations": {}, "rt": {"CD": {"dates": [R]}}}   # R_t only: listed, no case output
     assert not attach_rt({"A": {"locations": {}}}, {})
+
+
+# ---------------------------------------------------------------- R_t ensemble (quantile average)
+def qf_of(rows):
+    df = hub_io._target_rows(pd.DataFrame(rows), config.RT_TARGET, "quantile")
+    df["value"] = pd.to_numeric(df["value"])
+    df["level"] = pd.to_numeric(df["output_type_id"]).round(4)
+    return rt_quantile_functions(df)
+
+
+def test_summary_is_summarize_of_quantile_functions():
+    rows = rt_rows() + rt_rows(loc="CD-NK", date="2026-11-21")
+    df = hub_io._target_rows(pd.DataFrame(rows), config.RT_TARGET, "quantile")
+    df["value"] = pd.to_numeric(df["value"])
+    df["level"] = pd.to_numeric(df["output_type_id"]).round(4)
+    assert rt_summary(df) == rt_summarize(rt_quantile_functions(df))
+
+
+def test_ensemble_averages_each_level():
+    up = [v + 0.2 for v in MOBS]
+    ens = rt_ensemble({"a": qf_of(rt_rows()), "b": qf_of(rt_rows(values=up))}, min_models=2)
+    e = ens["CD"]
+    assert e["dates"] == [R] and e["n"] == [2]
+    assert e["q"][0] == [round(v + 0.1, 3) for v in rt_quantiles(HUB_LEVELS, MOBS)]
+    assert e["p_gt1"][0] == round(rt_p_above(HUB_LEVELS, [v + 0.1 for v in MOBS]), 3)
+
+
+def test_ensemble_uses_shared_levels_only():
+    # b lacks the 0.01 / 0.99 tails: the average is taken on b's levels, so a's tails do not leak in alone
+    lv, vs = HUB_LEVELS[1:-1], [v + 0.2 for v in MOBS[1:-1]]
+    ens = rt_ensemble({"a": qf_of(rt_rows()), "b": qf_of(rt_rows(values=vs, levels=lv))}, min_models=2)
+    avg = [(a + b) / 2 for a, b in zip(MOBS[1:-1], vs)]
+    assert ens["CD"]["q"][0] == [round(v, 3) for v in rt_quantiles(lv, avg)]
+
+
+def test_ensemble_min_models_per_location_and_date():
+    a = qf_of(rt_rows() + rt_rows(date="2026-11-21") + rt_rows(loc="CD-NK"))
+    b = qf_of(rt_rows())
+    ens = rt_ensemble({"a": a, "b": b}, min_models=2)
+    assert list(ens) == ["CD"] and ens["CD"]["dates"] == [R]
+    assert rt_ensemble({"a": a}, min_models=2) == {}
+
+
+def test_attach_rt_ensemble_dashboard_and_hub():
+    a, b = qf_of(rt_rows()), qf_of(rt_rows(values=[v + 0.2 for v in MOBS]))
+    # no case ensemble: the dashboard entry is created with no case locations; excluded / empty ids not pooled
+    out = {"m-a": {"locations": {}}, "m-b": {"locations": {}}}
+    src, eid = attach_rt_ensemble(out, {"m-a": a, "m-b": b, "m-x": a, "m-empty": {}}, never_pool={"m-x"})
+    assert (src, eid) == ("dashboard", config.DASHBOARD_ENSEMBLE_ID)
+    assert out[eid]["locations"] == {} and out[eid]["rt_members"] == ["m-a", "m-b"]
+    assert out[eid]["rt"]["CD"]["n"] == [2]
+    # an existing case pool keeps its locations
+    out = {config.DASHBOARD_ENSEMBLE_ID: {"locations": {"CD": {}}}}
+    attach_rt_ensemble(out, {"m-a": a, "m-b": b})
+    assert out[config.DASHBOARD_ENSEMBLE_ID]["locations"] == {"CD": {}} and "rt" in out[config.DASHBOARD_ENSEMBLE_ID]
+    # a hub ensemble that sent R_t is used as is under auto; one that did not leaves the dashboard pool
+    out = {}
+    assert attach_rt_ensemble(out, {"hub-ens": a, "m-a": a, "m-b": b}, {"hub-ens"}, "auto", "hub-ens") == ("hub", "hub-ens")
+    assert out == {}
+    assert attach_rt_ensemble({}, {"m-a": a, "m-b": b}, {"hub-ens"}, "auto", "hub-ens")[0] == "dashboard"
+    assert attach_rt_ensemble({}, {"m-a": a, "m-b": b}, {"hub-ens"}, "hub", "hub-ens") == (None, None)
+    # one model only: no ensemble
+    assert attach_rt_ensemble({}, {"m-a": a}) == (None, None)

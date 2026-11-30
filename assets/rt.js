@@ -2,6 +2,9 @@
    optional) from the models that sent it, with their own ticks and map model (app.js selection block,
    v = 'rt'). Data: models[mid].rt[loc] = {dates, q: [[2.5, 25, 50, 75, 97.5%]], p_gt1} in the round file
    (pipeline/summarize.py rt_summary); models that sent only Rt are in the round with no case output.
+   The Rt ensemble (S.rtEnsembleId; pipeline build.attach_rt_ensemble: the dashboard averages the models'
+   quantiles where at least ENSEMBLE_MIN_MODELS gave Rt for the location and week) adds n per date and lists
+   its members in models[id].rt_members; it is drawn like a model, in the ensemble blue.
    - Rt over time (upper left, drawRtTime): each ticked Rt model's estimates for the selected location at
      every target end date it gave (week 0 and, for some teams, earlier weeks). Each week is a box plot (thin 95%
      bar, 50% box, median dot), the models side by side within the week (weeks are not joined). A dark line
@@ -18,8 +21,8 @@ const RT_IV = { w95: 0.35, fill50: 0.15, edge50: 0.45 };
 function rtLoc(id, loc) { const m = S.round && S.round.models[id]; return (m && m.rt && m.rt[loc]) || null; }
 /** models of the current round with Rt for some location */
 function rtModels() { return S.round ? Object.keys(S.round.models).filter(id => Object.keys(S.round.models[id].rt || {}).length).sort(sortModels) : []; }
-/** weeks with Rt from any model or location in the current round, oldest first */
-function rtWeeks() { const set = new Set(); rtModels().forEach(id => Object.values(S.round.models[id].rt).forEach(d => d.dates.forEach(w => set.add(w)))); return [...set].sort(); }
+/** weeks with Rt from any model (or only model `id`) at any location in the current round, oldest first */
+function rtWeeks(id) { const set = new Set(); (id ? [id] : rtModels()).forEach(m => Object.values((S.round.models[m] || {}).rt || {}).forEach(d => d.dates.forEach(w => set.add(w)))); return [...set].sort(); }
 function roundHasRt() { const info = S.roundRef && S.manifest.rounds.find(r => r.reference_date === S.roundRef); return !!(info && info.rt); }
 /** 1.01 / 1,01 */
 const fmtR = v => { const s = v.toFixed(2); return LANG === 'fr' ? s.replace('.', ',') : s; };
@@ -41,8 +44,12 @@ function rtRange(qs) {
   return { lo: Math.floor(lo / step) * step, hi: Math.ceil(cap / step) * step, step,
     fmt: v => { const str = v.toFixed(dec); return LANG === 'fr' ? str.replace('.', ',') : str; } };
 }
-const rtNote = (svg, msg, legend) => { if (legend) legend.innerHTML = ''; svg.setAttribute('height', 30); svg.onmousemove = svg.onclick = null;
-  svg.innerHTML = `<text x="8" y="20" style="font-size:11px;fill:#5f6b7a;font-style:italic">${rtEsc(msg)}</text>`; };
+/** a note in place of a chart, wrapped to the panel width (about 5.5 px per character at 11 px italic) */
+const rtNote = (svg, msg, legend) => { if (legend) legend.innerHTML = ''; svg.onmousemove = svg.onclick = null; hideTip();
+  const per = Math.max(24, Math.floor(((svg.clientWidth || 360) - 16) / 5.5)), lines = [];
+  String(msg).split(' ').forEach(wd => { const l = lines.length - 1; if (l >= 0 && (lines[l] + ' ' + wd).length <= per) lines[l] += ' ' + wd; else lines.push(wd); });
+  svg.setAttribute('height', 14 + 15 * lines.length);
+  svg.innerHTML = `<text x="8" y="20" style="font-size:11px;fill:#5f6b7a;font-style:italic">${lines.map((l, i) => `<tspan x="8" dy="${i ? 15 : 0}">${rtEsc(l)}</tspan>`).join('')}</text>`; };
 
 function drawRtTime() {
   const svg = document.getElementById('rtChart'), legend = document.getElementById('rtLegend');
@@ -55,10 +62,14 @@ function drawRtTime() {
   const esc = rtEsc, empty = msg => { svg.removeAttribute('height'); rtNote(svg, msg, legend); };
   if (!R0 || !roundHasRt()) return empty(t('rt.noRound'));
   if (!ticked.length) return empty(noneTickedNote('rt'));
-  if (!sel.length) return empty(t('rt.noLoc', { loc: locName(loc) }));
+  if (!sel.length) {   // the ticked ensemble has nothing here (fewer than the minimum of models): say who has
+    const others = ticked.includes(S.rtEnsembleId) ? rtModels().filter(id => id !== S.rtEnsembleId && rtLoc(id, loc)) : [];
+    return empty(others.length ? t('rt.noEnsLoc', { loc: locName(loc), n: (S.models[S.rtEnsembleId] || {}).min_models || 2, list: others.map(modelLabel).join(', ') })
+      : t('rt.noLoc', { loc: locName(loc) }));
+  }
 
   // legend: model chips (click: map), the band key, the Rt = 1 line, and ticked models without Rt here
-  legend.innerHTML = sel.map(x => `<span class="chip pick${x.id === S.rtMapModel ? ' onmap' : ''}" data-model="${x.id}" title="${esc(t(x.id === S.rtMapModel ? 'ts.leg.onMap' : 'ts.leg.mapTitle'))}"><i style="background:${modelColor(x.id)}"></i>${esc(modelLabel(x.id))}</span>`).join('')
+  legend.innerHTML = sel.map(x => `<span class="chip pick${x.id === S.rtMapModel ? ' onmap' : ''}" data-model="${x.id}" title="${esc(t(x.id === S.rtMapModel ? 'ts.leg.onMap' : 'ts.leg.mapTitle'))}">${x.id === S.rtEnsembleId ? '<i style="border:1.5px dashed var(--median);background:transparent"></i>' : `<i style="background:${modelColor(x.id)}"></i>`}${esc(modelLabel(x.id))}</span>`).join('')
     + `<span class="chip"><svg width="10" height="12" style="vertical-align:middle"><rect x="1" y="2" width="8" height="8" fill="#5f6b7a" fill-opacity="${RT_IV.fill50}" stroke="#5f6b7a" stroke-opacity="${RT_IV.edge50}" stroke-width="1.2"/></svg>${t('rt.i50')}</span>`
     + `<span class="chip"><svg width="6" height="14" style="vertical-align:middle"><line x1="3" y1="0" x2="3" y2="14" stroke="#5f6b7a" stroke-width="1.5" opacity="${RT_IV.w95}"/></svg>${t('rt.i95')}</span>`
     + `<span class="chip"><svg width="18" height="8" style="vertical-align:middle"><line x1="0" y1="4" x2="18" y2="4" stroke="#1b2430" stroke-width="1.5"/></svg>${t('rt.one')}</span>`
@@ -117,8 +128,11 @@ function drawRtTime() {
     const rows = sel.map(x => ({ x, j: x.d.dates.indexOf(w) })).filter(o => o.j >= 0);
     if (!rows.length) return hideTip();
     showTip(`<b>${t('rt.tipHead', { d: fmtDate(w, true) })}</b> <span class="sm">· ${weekRelLabel(w)}</span>`
-      + rows.map(({ x, j }) => { const q = x.d.q[j];
-        return `<div class="row"><span style="color:${modelColor(x.id)}">${esc(modelLabel(x.id))}</span><b>${fmtR(q[RI.med])}</b></div>`
+      + rows.map(({ x, j }) => { const q = x.d.q[j], ens = x.id === S.rtEnsembleId && x.d.n;
+        // the ensemble: how many models it averages at this week, and which
+        const mem = ens ? ((S.round.models[x.id] || {}).rt_members || []).filter(m => { const r = rtLoc(m, loc); return r && r.dates.includes(w); }) : [];
+        return `<div class="row"><span style="color:${modelColor(x.id)}">${esc(modelLabel(x.id))}${ens ? ' ' + esc(tn('rt.ensN', x.d.n[j])) : ''}</span><b>${fmtR(q[RI.med])}</b></div>`
+          + (mem.length ? `<div class="sm">${esc(mem.map(modelLabel).join(', '))}</div>` : '')
           + `<div class="sm">${t('rt.tipIv', { r50: `${fmtR(q[RI.lo50])}–${fmtR(q[RI.hi50])}`, r95: `${fmtR(q[RI.lo95])}–${fmtR(q[RI.hi95])}` })} · ${t('rt.pGt1', { p: fmtRtP(x.d.p_gt1[j]) })}</div>`; }).join('')
       + `<div class="sm" style="margin-top:4px">${t('tip.clickModelMap')}</div>`, e.clientX, e.clientY); };
   svg.onmouseleave = hideTip;

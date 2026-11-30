@@ -330,11 +330,11 @@ def rt_p_above(levels, values, x: float = 1.0) -> float:
     return float(1 - f)
 
 
-def rt_summary(df: pd.DataFrame, allowed_locations: set[str] | None = None, warn=print,
-               name: str = "") -> dict:
-    """{location: {"dates": [target end dates], "q": [[RT_LEVELS values] per date], "p_gt1": [...]}} from
-    one file's `wk R_t` quantile rows (hub_io.read_rt_submission). Bad rows are dropped with a WARN, so
-    the output never holds NaN."""
+def rt_quantile_functions(df: pd.DataFrame, allowed_locations: set[str] | None = None, warn=print,
+                          name: str = "") -> dict:
+    """{location: {target end date: (levels, values)}} from one file's `wk R_t` quantile rows
+    (hub_io.read_rt_submission), sorted by level. Bad rows are dropped with a WARN, so the output never holds
+    NaN; values that decrease with the level are sorted."""
     df = df.copy()
     bad = df["value"].isna() | (df["value"] < 0) | df["level"].isna() | (df["level"] <= 0) | (df["level"] >= 1)
     if bad.any():
@@ -351,15 +351,57 @@ def rt_summary(df: pd.DataFrame, allowed_locations: set[str] | None = None, warn
         df = df[~dup]
     out: dict = {}
     for loc, g in df.groupby("location"):
-        dates, qs, ps = [], [], []
         for w, gw in g.groupby("target_end_date"):
             gw = gw.sort_values("level")
             lv, vs = gw["level"].to_numpy(float), gw["value"].to_numpy(float)
             if np.any(np.diff(vs) < 0):
                 warn(f"WARN {name}: {loc} {w}: R_t quantiles not increasing; sorted")
                 vs = np.sort(vs)
-            dates.append(w)
-            qs.append([round(v, 3) for v in rt_quantiles(lv, vs)])
-            ps.append(round(rt_p_above(lv, vs), 3))
-        out[loc] = {"dates": dates, "q": qs, "p_gt1": ps}
+            out.setdefault(loc, {})[w] = (lv, vs)
+    return out
+
+
+def rt_summarize(qf: dict) -> dict:
+    """{location: {"dates": [target end dates], "q": [[RT_LEVELS values] per date], "p_gt1": [...]}} from
+    quantile functions (rt_quantile_functions)."""
+    out: dict = {}
+    for loc in sorted(qf):
+        dates = sorted(qf[loc])
+        out[loc] = {"dates": dates,
+                    "q": [[round(v, 3) for v in rt_quantiles(*qf[loc][w])] for w in dates],
+                    "p_gt1": [round(rt_p_above(*qf[loc][w]), 3) for w in dates]}
+    return out
+
+
+def rt_summary(df: pd.DataFrame, allowed_locations: set[str] | None = None, warn=print,
+               name: str = "") -> dict:
+    """rt_summarize(rt_quantile_functions(...)): one file's R_t summary per location."""
+    return rt_summarize(rt_quantile_functions(df, allowed_locations, warn, name))
+
+
+def rt_ensemble(qfs: dict[str, dict], min_models: int = config.ENSEMBLE_MIN_MODELS) -> dict:
+    """Quantile-average R_t ensemble: qfs is model_id -> rt_quantile_functions output. For every (location,
+    date) at least `min_models` models gave, the members' values are averaged level by level on the levels
+    all of them share (no member is extrapolated), and the averaged quantile function is summarised as in
+    rt_summarize (so P(R_t > 1) comes from the averaged quantiles). Returns {location: {"dates", "q", "p_gt1",
+    "n"}} with n = members per date; locations and dates below the minimum are left out."""
+    by: dict[str, dict[str, list]] = {}
+    for mid in sorted(qfs):
+        for loc, ws in qfs[mid].items():
+            for w, f in ws.items():
+                by.setdefault(loc, {}).setdefault(w, []).append(f)
+    ens_qf, counts = {}, {}
+    for loc, ws in by.items():
+        for w, fs in ws.items():
+            if len(fs) < min_models:
+                continue
+            shared = sorted(set.intersection(*(set(lv.tolist()) for lv, _ in fs)))
+            if len(shared) < 2:
+                continue
+            vals = np.mean([[vs[np.searchsorted(lv, l)] for l in shared] for lv, vs in fs], axis=0)
+            ens_qf.setdefault(loc, {})[w] = (np.asarray(shared, float), np.sort(vals))
+            counts.setdefault(loc, {})[w] = len(fs)
+    out = rt_summarize(ens_qf)
+    for loc, e in out.items():
+        e["n"] = [counts[loc][w] for w in e["dates"]]
     return out

@@ -138,8 +138,16 @@ effective reproduction number, the hub's optional `wk R_t` target (quantiles per
 pipeline keeps the 2.5, 25, 50, 75 and 97.5% values and P(Rt > 1)). Round and location are shared with the
 cases view; everything else is the Rt view's own:
 - **Models**: only the models that sent Rt this round (including teams that sent only Rt, which the cases
-  view does not list), all ticked by default, with their own ticks and map model in the Models menu and
-  ribbon (a model without Rt for the location is struck through).
+  view does not list) and the Rt ensemble, with their own ticks and map model in the Models menu and ribbon
+  (a model without Rt for the location is struck through). On a new round only the ensemble is ticked and
+  mapped (every Rt model when the round has no ensemble).
+- **Rt ensemble**: computed by the pipeline (`build.attach_rt_ensemble`, `summarize.rt_ensemble`) as an
+  equal-weight quantile average: for each location and week at least `ENSEMBLE_MIN_MODELS` (2) models gave
+  Rt, their values are averaged level by level on the quantile levels they all share, and P(Rt > 1) is read
+  from the averaged quantiles (not the mean of the models' probabilities). It is stored under the dashboard
+  ensemble id (`rt` beside the case pool, members in `rt_members`; manifest `rt_ensemble_model_id` /
+  `rt_ensemble_source`). A hub ensemble that sends Rt is used instead, following `ENSEMBLE_SOURCE`. Where the
+  ensemble has no estimate, the chart names the models that do.
 - **Rt over time** (upper left): each ticked model's estimates for the selected location at every week it
   gave (week 0 and, for some teams, earlier weeks): a box plot per week (thin 95% bar, 50% box, median dot),
   the models side by side; a dark line at Rt = 1, the area above tinted orange

@@ -8,7 +8,7 @@ const S = {
   selPref: null, mapPref: null,   // ticked models (ids, the ensemble as ENS_TOKEN) and the map's pick; null = defaults
   mapMetric: 'median', mapModel: null, mapLayer: 'prov', geoHZ: null,
   // Rt view (rt.js): its own ticks, map model, week (offset from the reference date) and map metric
-  view: 'cases', rtSelPref: null, rtMapPref: null, rtMapModel: null, rtWeek: null, rtRel: 0, rtMetric: 'median',
+  view: 'cases', rtEnsembleId: null, rtEnsembleSource: null, rtSelPref: null, rtMapPref: null, rtMapModel: null, rtWeek: null, rtRel: 0, rtMetric: 'median',
   layout: { col: 0.42, row: null, hidden: new Set(), weeks: null, tab: 'trend', trend: 'p10', fromURL: false },   // panel sizes, visibility, weekly-chart window, lower-left tab
   cache: {},
   preview: false, previewCopy: false, previewHash: null,   // see the preview block below
@@ -71,7 +71,11 @@ const isZone = code => (locInfo(code) || {}).type === 'health zone';
 const provinces = () => S.manifest.locations.filter(l => l.type === 'province');
 const zonesOf = p => S.manifest.locations.filter(l => l.type === 'health zone' && l.parent === p);
 function modelName(id) { const m = S.models[id]; return m ? (m.model_name && m.model_name !== id ? `${m.team_abbr}-${m.model_abbr}` : id) : id; }
-function modelLabel(id) { const dash = S.ensembleSource === 'dashboard'; return id === S.ensembleId ? t(dash ? 'model.ensembleDash' : 'model.ensemble') : modelName(id); }
+function modelLabel(id) {
+  if (id && id === S.ensembleId) return t(S.ensembleSource === 'dashboard' ? 'model.ensembleDash' : 'model.ensemble');
+  if (id && id === S.rtEnsembleId) return t(S.rtEnsembleSource === 'dashboard' ? 'model.ensembleDash' : 'model.ensemble');
+  return modelName(id);
+}
 /* How many models the dashboard ensemble pools (issue #1). ensCounts(loc) is the
    ensemble's entry for a location when it carries per-week member counts (dashboard pool only; a hub
    ensemble has none); ensLabelN(loc) is the ensemble's name followed by "(pools n models)". */
@@ -93,7 +97,8 @@ function modelLoc(mid, loc) {
 function roundModels() { return S.round ? Object.keys(S.round.models).filter(id => id === S.ensembleId || Object.keys(S.round.models[id].locations).length).sort(sortModels) : []; }
 /** every model of the round, case or Rt (models drawer) */
 function allRoundModels() { return S.round ? Object.keys(S.round.models).sort(sortModels) : []; }
-function sortModels(a, b) { if (a === S.ensembleId) return -1; if (b === S.ensembleId) return 1; return a.localeCompare(b); }
+/** the cases ensemble first, then the Rt ensemble, then the team models by id */
+function sortModels(a, b) { const r = id => id === S.ensembleId ? 0 : id === S.rtEnsembleId ? 1 : 2; return r(a) - r(b) || a.localeCompare(b); }
 function modelsForLocation(loc) { return roundModels().filter(m => modelLoc(m, loc)); }
 /** the model that submitted the most locations in the current round (ties: first in menu order); for the Rt
     view, the most locations with Rt */
@@ -111,19 +116,22 @@ function widestModel(ms, v) {
    starts again from the defaults, and in copied links (?models=, ?mapmodel=), which are kept as linked. */
 const ENS_TOKEN = 'ensemble', MODELS_KEY = 'bdbv-models';
 const newestRound = () => ((S.manifest && S.manifest.rounds[0]) || {}).reference_date || null;
-const prefId = id => id === S.ensembleId ? ENS_TOKEN : id;
 /* The Rt view has its own selection, same rules over the round's Rt models (rtModels(), rt.js): S.rtSelPref,
-   S.rtMapPref, S.rtMapModel, default every Rt model ticked and the one covering most locations on the map.
-   Functions below take an optional view v ('cases' | 'rt', default the current view). */
+   S.rtMapPref, S.rtMapModel; the round's Rt ensemble (S.rtEnsembleId, dashboard quantile average or a hub
+   ensemble with Rt) is stored as ENS_TOKEN too. Default: the Rt ensemble alone, or every Rt model when the
+   round has none. Functions below take an optional view v ('cases' | 'rt', default the current view). */
 const isRt = v => (v || S.view) === 'rt';
 const viewModels = v => isRt(v) ? rtModels() : roundModels();
-const pid = (id, v) => isRt(v) ? id : prefId(id);
+/** the view's ensemble id for the current round, or null */
+const ensId = v => isRt(v) ? S.rtEnsembleId : S.ensembleId;
+/** stored form of a model id: the view's ensemble as ENS_TOKEN (survives a hub / dashboard switch) */
+const prefId = (id, v) => id && id === ensId(v) ? ENS_TOKEN : id;
+const pid = prefId;
 /** the current view's map model */
 const curMapModel = () => isRt() ? S.rtMapModel : S.mapModel;
 function tickedSet(v) {
-  if (isRt(v)) return S.rtSelPref || new Set(rtModels());
-  if (S.selPref) return S.selPref;
-  return new Set(S.ensembleId && roundModels().includes(S.ensembleId) ? [ENS_TOKEN] : roundModels());
+  const pref = isRt(v) ? S.rtSelPref : S.selPref, ms = viewModels(v), e = ensId(v);
+  return pref || new Set(e && ms.includes(e) ? [ENS_TOKEN] : ms);
 }
 function isTicked(id, v) { return tickedSet(v).has(pid(id, v)); }
 /** ticked models of the current round, ensemble first */
@@ -131,9 +139,9 @@ function selectedModels(v) { return viewModels(v).filter(id => isTicked(id, v));
 /** note for panels with nothing to show because no model of this round is ticked */
 const noneTickedNote = v => t(tickedSet(v).size ? 'common.noneInRound' : 'common.noneTicked');
 function resolveMapModel(v) {
-  const ms = selectedModels(v), mp = isRt(v) ? S.rtMapPref : S.mapPref, pick = !isRt(v) && mp === ENS_TOKEN ? S.ensembleId : mp;
+  const ms = selectedModels(v), mp = isRt(v) ? S.rtMapPref : S.mapPref, e = ensId(v), pick = mp === ENS_TOKEN ? e : mp;
   if (pick && ms.includes(pick)) return pick;
-  if (!isRt(v) && S.ensembleId && ms.includes(S.ensembleId)) return S.ensembleId;
+  if (e && ms.includes(e)) return e;
   return ms.length ? widestModel(ms, v) : null;
 }
 function setPref(set, map) {
@@ -150,7 +158,7 @@ function tickAndMap(id) {
 }
 function pickMapModel(id) {
   if (!id || !isTicked(id)) return;
-  if (isRt()) S.rtMapPref = id; else S.mapPref = prefId(id);
+  if (isRt()) S.rtMapPref = pid(id); else S.mapPref = pid(id);
   onSelectionChange();
 }
 /** after a tick or a map pick: map models, header button, map menu, storage, panels */
@@ -342,11 +350,11 @@ function layoutURL() {
   const ticked = [...tickedSet('cases')], rtTicked = [...tickedSet('rt')];   // always too, for the same reason
   u.searchParams.set('models', ticked.length ? ticked.join(',') : 'none');
   u.searchParams.delete('mapmodel');
-  if (S.mapModel) u.searchParams.set('mapmodel', prefId(S.mapModel));
+  if (S.mapModel) u.searchParams.set('mapmodel', prefId(S.mapModel, 'cases'));
   u.searchParams.set('view', S.view);
   u.searchParams.set('rtmodels', rtTicked.length ? rtTicked.join(',') : 'none');
   u.searchParams.delete('rtmapmodel');
-  if (S.rtMapModel) u.searchParams.set('rtmapmodel', S.rtMapModel);
+  if (S.rtMapModel) u.searchParams.set('rtmapmodel', prefId(S.rtMapModel, 'rt'));
   u.searchParams.delete('preview');   // a copied link never switches preview features on for its recipient
   return u.toString();
 }
@@ -542,11 +550,11 @@ async function init() {
   if (!anyRt && isRt()) { S.view = 'cases'; applyLayoutCSS(); }
   S.ensembleId = manifest.ensemble_model_id && models[manifest.ensemble_model_id] ? manifest.ensemble_model_id : null;
   S.ensembleSource = S.ensembleId ? (manifest.ensemble_source || 'hub') : null;
-  // blue for every id that is an ensemble in some round (hub model and/or dashboard pool)
+  // blue for every id that is an ensemble in some round (hub model and/or dashboard pool, cases or Rt)
   const firstSeen = {};
   [...(manifest.rounds || [])].sort((a, b) => a.reference_date.localeCompare(b.reference_date))
     .forEach(r => (r.models || []).forEach(id => { firstSeen[id] = firstSeen[id] || r.reference_date; }));
-  S.colors = assignColors(models, [manifest.ensemble_model_id, ...(manifest.rounds || []).map(r => r.ensemble_model_id)].filter(id => id && models[id]), firstSeen);
+  S.colors = assignColors(models, [manifest.ensemble_model_id, ...(manifest.rounds || []).flatMap(r => [r.ensemble_model_id, r.rt_ensemble_model_id])].filter(id => id && models[id]), firstSeen);
   S.obsLatest = await getJSON(`data/observed/${manifest.latest_as_of}.json`);
   $('previewBadge').classList.toggle('hidden', !S.preview);
   if (S.previewCopy) {
@@ -581,6 +589,10 @@ function setEnsemble(info) {
   const id = (info && 'ensemble_model_id' in info) ? info.ensemble_model_id : S.manifest.ensemble_model_id;
   S.ensembleId = id && S.models[id] && S.round && S.round.models[id] ? id : null;
   S.ensembleSource = S.ensembleId ? ((info && info.ensemble_source) || S.manifest.ensemble_source || 'hub') : null;
+  // the Rt ensemble (rt.js): only from the round's own entry, and only when it has Rt in the round file
+  const rid = info && info.rt_ensemble_model_id, rm = rid && S.round && S.round.models[rid];
+  S.rtEnsembleId = rm && rm.rt && S.models[rid] ? rid : null;
+  S.rtEnsembleSource = S.rtEnsembleId ? (info.rt_ensemble_source || 'dashboard') : null;
 }
 function afterRound() {
   // ticked models carry over between rounds (see the model-selection block); the map follows them
@@ -592,6 +604,10 @@ function afterRound() {
   S.mapWeek = ws.includes(want) ? want : ws.includes(R) ? R : ws[ws.length - 1] || null;
   const rws = rtWeeks(), rwant = R ? addDays(R, 7 * S.rtRel) : null;
   S.rtWeek = rws.includes(rwant) ? rwant : rws.includes(R) ? R : rws.filter(w => !R || w <= R).pop() || rws[rws.length - 1] || null;
+  // ...on a week the Rt map model has (e.g. the ensemble at week 0 when the stored offset is -1): its nearest
+  const mws = S.rtMapModel ? rtWeeks(S.rtMapModel) : [];
+  if (S.rtWeek && mws.length && !mws.includes(S.rtWeek))
+    { const gap = w => Math.abs(Date.parse(w) - Date.parse(S.rtWeek)); S.rtWeek = mws.reduce((b, w) => gap(w) < gap(b) ? w : b); }
   buildMapWeekSel();
   const ri = S.manifest.rounds.find(r => r.reference_date === S.roundRef);
   $('roundInfo').textContent = ri ? t('hdr.roundInfo', { d: fmtDate(ri.as_of) }) : '';
@@ -605,12 +621,13 @@ function afterRound() {
 function buildModelDropdown() {
   const panel = $('modelPanel'), ms = viewModels(), rt = isRt();
   const avail = new Set(ms.filter(m => rt ? rtLoc(m, S.location) : modelLoc(m, S.location))), ec = rt ? null : ensCounts(S.location);
-  const hint = !rt && S.ensembleId && ms.includes(S.ensembleId) ? `<div class="hint">${t('dd.hintEns')}${ec && ec.n_models ? ` · ${t('dd.hintEnsN', { n: ec.n_models, loc: locName(S.location) })}` : ''}</div>` : '';
+  const hint = rt ? (S.rtEnsembleId && ms.includes(S.rtEnsembleId) ? `<div class="hint">${t('dd.hintRtEns', { n: (S.models[S.rtEnsembleId] || {}).min_models || 2 })}</div>` : '')
+    : S.ensembleId && ms.includes(S.ensembleId) ? `<div class="hint">${t('dd.hintEns')}${ec && ec.n_models ? ` · ${t('dd.hintEnsN', { n: ec.n_models, loc: locName(S.location) })}` : ''}</div>` : '';
   panel.innerHTML = hint + ms.map(id => {
-    const isEns = !rt && id === S.ensembleId, dis = !avail.has(id);
+    const isEns = id === ensId(), dis = !avail.has(id);
     const sw = isEns ? `<span class="sw" style="border:1.5px dashed ${modelColor(id)};background:transparent"></span>`
                      : `<span class="sw" style="background:${modelColor(id)}"></span>`;
-    return `<label class="${dis ? 'disabled' : ''}" title="${dis ? t(rt ? 'dd.noRt' : 'dd.noSub', { loc: locName(S.location) }) : ''}"><input type="checkbox" value="${id}" ${isTicked(id) ? 'checked' : ''}>${sw}${isEns ? ensLabelN(S.location) : modelLabel(id)}</label>`;
+    return `<label class="${dis ? 'disabled' : ''}" title="${dis ? t(rt ? 'dd.noRt' : 'dd.noSub', { loc: locName(S.location) }) : ''}"><input type="checkbox" value="${id}" ${isTicked(id) ? 'checked' : ''}>${sw}${isEns && !rt ? ensLabelN(S.location) : modelLabel(id)}</label>`;
   }).join('') || `<div class="hint">${t(rt ? 'dd.noneRt' : 'dd.none')}</div>`;
   panel.insertAdjacentHTML('beforeend', `<button type="button" class="item" id="aboutModels">${t('hdr.models')}</button>`);
   panel.querySelectorAll('input').forEach(cb => cb.addEventListener('change', () => setTicked(cb.value, cb.checked)));
@@ -619,7 +636,7 @@ function buildModelDropdown() {
 }
 /** button label from the ticked models of the round (not the location, so it stays put when the location changes) */
 function refreshModelBtn() {
-  const ms = viewModels(), ens = !isRt() && S.ensembleId && ms.includes(S.ensembleId) ? S.ensembleId : null;
+  const ms = viewModels(), ens = ensId() && ms.includes(ensId()) ? ensId() : null;
   const all = ms.filter(id => id !== ens), teams = all.filter(id => isTicked(id));
   let label;
   if (ens && isTicked(ens)) label = teams.length ? tn('dd.plus', teams.length) : t('dd.ens');
@@ -642,9 +659,9 @@ function drawRibbon() {
   const ms = viewModels(), loc = S.location, rt = isRt();
   $('modelRibbon').classList.toggle('hidden', !ms.length);
   $('ribbonChips').innerHTML = ms.map(id => {
-    const ens = !rt && id === S.ensembleId, none = !(rt ? rtLoc(id, loc) : modelLoc(id, loc));
+    const ens = id === ensId(), none = !(rt ? rtLoc(id, loc) : modelLoc(id, loc));
     const sw = ens ? '<i style="border:1.5px dashed var(--median);background:transparent"></i>' : `<i style="background:${modelColor(id)}"></i>`;
-    const inner = sw + (ens ? ensLabelN(loc) : modelLabel(id));
+    const inner = sw + (ens && !rt ? ensLabelN(loc) : modelLabel(id));
     const on = isTicked(id), mapped = id === curMapModel();
     const tip = (none ? t(rt ? 'ribbon.noRt' : 'ribbon.noOutput', { loc: locName(loc) }) + ' ' : '') + t(mapped ? 'ribbon.tipMapped' : on ? 'ribbon.tipOn' : 'ribbon.tipOff');
     return `<span class="chip pick${on ? '' : ' off'}${mapped ? ' onmap' : ''}${none ? ' nodata' : ''}" data-model="${id}" role="checkbox" aria-checked="${on}" tabindex="0" title="${tip}">${inner}${mapped ? MAP_PIN : ''}</span>`;
@@ -765,10 +782,12 @@ function buildDrawer() {
   $('drawerBody').innerHTML = ms.map(id => {
     const m = S.models[id] || {}, rm = S.round.models[id] || {}, nloc = new Set([...Object.keys(rm.locations || {}), ...Object.keys(rm.rt || {})]).size;
     const links = [m.website_url && `<a href="${m.website_url}" target="_blank" rel="noopener">${t('drawer.website')}</a>`, m.repo_url && `<a href="${m.repo_url}" target="_blank" rel="noopener">${t('drawer.code')}</a>`].filter(Boolean).join(' · ');
-    const dash = m.computed_by === 'dashboard', members = dash ? ((S.round.models[id] || {}).members || []) : [];
+    const dash = m.computed_by === 'dashboard', members = dash ? (rm.members || []) : [];
+    const dashCases = dash && Object.keys(rm.locations || {}).length, dashRt = dash && rm.rt && Object.keys(rm.rt).length;
     return `<div class="model"><h3><i style="background:${modelColor(id)}"></i>${m.model_name || id} <span class="tag">${id}</span>${dash ? `<span class="tag">${t('drawer.tagDash')}</span>` : m.ensemble_of_hub_models ? `<span class="tag">${t('drawer.tagEns')}</span>` : ''}</h3>
       <div class="team">${m.team_name || ''}</div>
-      ${dash ? `<p>${t('drawer.dashEnsMethods', { n: m.min_models || 2 })}</p><p class="sm" style="color:var(--muted)">${t('drawer.dashEnsMembers', { list: members.map(modelName).join(', ') })}</p>` : ''}
+      ${dashCases ? `<p>${t('drawer.dashEnsMethods', { n: m.min_models || 2 })}</p><p class="sm" style="color:var(--muted)">${t('drawer.dashEnsMembers', { list: members.map(modelName).join(', ') })}</p>` : ''}
+      ${dashRt ? `<p>${t('drawer.rtEns', { n: m.min_models || 2 })}</p><p class="sm" style="color:var(--muted)">${t('drawer.rtMembers', { list: (rm.rt_members || []).map(modelName).join(', ') })}</p>` : ''}
       ${m.methods ? `<p>${m.methods}</p>` : ''}
       ${m.data_inputs ? `<p class="sm" style="color:var(--muted)">${t('drawer.data', { s: m.data_inputs })}</p>` : ''}
       <p style="color:var(--muted)">${tn('drawer.nloc', nloc)}${m.license ? ` · ${m.license}` : ''}${links ? ' · ' + links : ''}</p></div>`;
