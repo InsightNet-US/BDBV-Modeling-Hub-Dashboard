@@ -149,6 +149,8 @@ en: {
   'rt.noLoc': 'No Rt estimates for {loc} from the ticked models.',
   'rt.missing': 'No Rt here from: {list}',
   'rt.ensN': { one: '(average of {n} model)', other: '(average of {n} models)' },
+  'rt.epiAxis': 'Reported cases',
+  'rt.outsideWindow': 'Rt estimates are for {d}: widen the time window below to see them.',
   'rt.noEnsLoc': 'No ensemble Rt for {loc}: it needs at least {n} models. Rt here from: {list}. Tick them in Models to see them.',
   // trend tab
   'trend.sub': '{loc} · change from week −1',
@@ -422,6 +424,8 @@ fr: {
   'rt.noLoc': 'Aucune estimation de Rt pour {loc} parmi les modèles cochés.',
   'rt.missing': 'Pas de Rt ici pour : {list}',
   'rt.ensN': { one: '(moyenne de {n} modèle)', other: '(moyenne de {n} modèles)' },
+  'rt.epiAxis': 'Cas signalés',
+  'rt.outsideWindow': 'Les estimations de Rt portent sur {d} : élargissez la fenêtre de temps ci-dessous pour les voir.',
   'rt.noEnsLoc': 'Pas de Rt d’ensemble pour {loc} : il faut au moins {n} modèles. Rt ici pour : {list}. Cochez-les dans Modèles pour les afficher.',
   'trend.sub': '{loc} · variation par rapport à la semaine −1',
   'trend.vs': 'variation par rapport à sem. −1 (±{x})',

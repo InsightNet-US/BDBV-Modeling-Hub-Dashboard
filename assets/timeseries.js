@@ -9,20 +9,10 @@ function drawTS() {
   const legend = document.getElementById('tsLegend');
   if (S.layout.hidden.has('weekly')) return;   // panel hidden: drawn again when shown
   svg.innerHTML = ''; empty.style.display = 'none';
-  if (!S.obsRound) { document.getElementById('tsBrush').innerHTML = ''; return; }
+  if (!S.obsRound) { clearBrush('tsBrush'); return; }
 
-  const obs = obsMap(S.obsRound, loc), latest = obsMap(S.obsLatest, loc);
-  const asOf = S.obsRound.as_of, latestAsOf = S.obsLatest.as_of, older = latestAsOf !== asOf;   // older: a round before the latest release
-  const lastComplete = S.obsLatest.last_complete_week;   // "week in progress" follows the latest release
-  // observed versions share one zero-padded week list, so "known at round time" is a date test: the week had
-  // started by that release (last_complete_week is the Saturday strictly before as_of)
-  const knownAtRound = w => older && w <= addDays(S.obsRound.last_complete_week, 7);
-
-  // weeks: union of observed weeks and round weeks, contiguous Saturdays
-  let allWeeks = S.round ? S.round.weeks.slice() : S.obsRound.weeks.slice();
-  if (S.round) { const ow = S.obsRound.weeks; if (ow[0] < allWeeks[0]) { let w = ow[0]; const pre = []; while (w < allWeeks[0]) { pre.push(w); w = addDays(w, 7); } allWeeks = pre.concat(allWeeks); } }
-  if (S.round) { const lw = S.obsLatest.weeks, lastL = lw[lw.length - 1]; let w = allWeeks[allWeeks.length - 1]; while (w < lastL) { w = addDays(w, 7); allWeeks.push(w); } }   // observed weeks past the horizon of an old round
-  const nowIdxAll = R ? allWeeks.indexOf(R) : allWeeks.indexOf(lastComplete);
+  const c = caseObsCtx(loc), { obs, latest, asOf, latestAsOf, older, lastComplete, knownAtRound } = c;
+  const { allWeeks, nowIdxAll } = caseWeekList();
   const [i0, i1] = weekWindow(allWeeks, nowIdxAll);   // the brush strip's window (default: recent weeks)
   const weeks = allWeeks.slice(i0, i1 + 1);
   const nowIdx = R ? weeks.indexOf(R) : -1;
@@ -70,21 +60,12 @@ function drawTS() {
   const bx = i => mL + (i + 0.5) * slotW, edge = i => mL + i * slotW;
   const y = v => mT + ih - (v / ymax) * ih, y0 = y(0);
 
-  let s = `<defs><pattern id="hatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="4" fill="#fff"/><rect width="2" height="4" fill="var(--past)"/></pattern>`
-    + `<pattern id="hatchSince" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="4" fill="#fff"/><rect width="2" height="4" fill="var(--since)"/></pattern></defs>`;
+  let s = caseBarDefs('');
   for (let g = 0; g <= ticks; g++) { const val = step * g, yy = y(val);
     s += `<line x1="${mL}" y1="${yy}" x2="${W - mR}" y2="${yy}" stroke="var(--line)"/>`;
     s += `<text x="${mL - 6}" y="${yy + 3}" text-anchor="end">${fmtN(val)}</text>`; }
   s += `<line x1="${mL}" y1="${y0}" x2="${W - mR}" y2="${y0}" stroke="var(--muted)"/>`;
-  // x axis: tick every week, label at first week of each month (or every 4 weeks when crowded)
-  // label the first Saturday of each month (skip a label that would collide with the previous one)
-  let lastMonth = weeks.length ? weeks[0].slice(0, 7) : null, lastLabelX = -Infinity;
-  weeks.forEach((w, i) => {
-    s += `<line x1="${bx(i)}" y1="${y0}" x2="${bx(i)}" y2="${y0 + 4}" stroke="var(--muted)"/>`;
-    const m = w.slice(0, 7);
-    if (m !== lastMonth && bx(i) - lastLabelX > (LANG === 'fr' ? 52 : 44)) { s += `<text x="${bx(i)}" y="${y0 + 16}" text-anchor="middle">${fmtDate(w)}</text>`; lastLabelX = bx(i); }
-    lastMonth = m;
-  });
+  s += monthLabels(weeks, bx, y0);
   s += `<text x="${mL}" y="${H - 4}" style="fill:#5b6675;font-size:9px">${t('ts.axis')}</text>`;
 
   // forecast window shading: week 0 (the reference week) through the longest horizon
@@ -100,20 +81,9 @@ function drawTS() {
 
   // bars
   weeks.forEach((w, i) => {
-    const cx = bx(i), x0 = cx - barW / 2;
-    const cur = latest[w], known = knownAtRound(w), atRound = older ? (obs[w] || 0) : cur, partial = w > lastComplete;
+    const cx = bx(i), x0 = cx - barW / 2, cur = latest[w];
     const eq = ens ? qAt(ens, w) : null;
-    // bar = current count; the part known at round time in --past, cases reported since the round in --since
-    if (cur > 0) { const top = y(cur), base = Math.min(atRound, cur);
-      if (cur > base) {
-        s += `<rect x="${x0}" y="${top}" width="${barW}" height="${y0 - top}" fill="${partial ? 'url(#hatchSince)' : 'var(--since)'}" rx="2"/>`;
-        if (partial) s += `<rect x="${x0}" y="${top}" width="${barW}" height="${y0 - top}" fill="none" stroke="var(--since)" stroke-width="1" rx="2"/>`; }
-      if (base > 0) { const bt = y(base), rx = cur > base ? '' : ' rx="2"';   // square junction when stacked
-        s += `<rect x="${x0}" y="${bt}" width="${barW}" height="${y0 - bt}" fill="${partial ? 'url(#hatch)' : 'var(--past)'}"${rx}/>`;
-        if (partial) s += `<rect x="${x0}" y="${bt}" width="${barW}" height="${y0 - bt}" fill="none" stroke="var(--past)" stroke-width="1"${rx}/>`; } }
-    // downward revision: hollow outline up to the count known at round time
-    if (known && atRound > (cur || 0) && y(cur || 0) - y(atRound) >= 2)
-      s += `<rect x="${x0}" y="${y(atRound)}" width="${barW}" height="${y(cur || 0) - y(atRound)}" fill="none" stroke="var(--past)" stroke-width="1"/>`;
+    s += caseBarSvg(w, c, x0, barW, y, y0, '');
     // ensemble median: dotted outline drawn over the bars (a reported count can exceed the median), with a
     // white halo so the dashes read over either blue
     if (eq) { const top = y(eq[QI.med]), h = Math.max(0, y0 - top);
@@ -147,19 +117,14 @@ function drawTS() {
     s += `<line x1="${nx}" y1="${mT}" x2="${nx}" y2="${mT + ih}" stroke="var(--now)" stroke-width="1" opacity="0.35" stroke-dasharray="2 3"/>`;
   }
   svg.innerHTML = s;
-  drawBrush(allWeeks, i0, i1, latest, mL, mR);
+  drawBrush('tsBrush', allWeeks, i0, i1, latest, mL, mR, S.round ? roundWeeks() : []);
 
   svg.querySelectorAll('.hit').forEach(r => {
     r.addEventListener('mousemove', e => {
       const i = +r.dataset.i, w = weeks[i], rel = nowIdx >= 0 ? i - nowIdx : null;
       const hasModelHere = (ens && qAt(ens, w)) || teams.some(tm => qAt(tm.m, w));
       const kind = rel == null ? '' : rel === 0 ? t('tip.kindFc0') : rel > 0 ? t('tip.kindFc', { n: rel }) : hasModelHere ? t('tip.kindNc') : '';
-      let rows = '';
-      if (latest[w] != null) {
-        const known = knownAtRound(w), diff = known ? latest[w] - obs[w] : 0;
-        rows += `<div class="row"><span>${t('tip.reported', { d: fmtDate(latestAsOf) })}${w > lastComplete ? ` <span class="sm">${t('tip.inProgress')}</span>` : ''}</span><b>${fmtN(latest[w])}${diff ? ` <span class="sm">${t('tip.since', { n: (diff > 0 ? '+' : '\u2212') + fmtN(Math.abs(diff)) })}</span>` : ''}</b></div>`;
-        if (known) rows += `<div class="row"><span>${t('tip.atRound', { d: fmtDate(asOf) })}</span><b>${fmtN(obs[w])}</b></div>`;
-      } else if (rel != null && rel <= 0) rows += `<div class="row"><span>${t('tip.reportedLbl')}</span><b>${t('tip.noData')}</b></div>`;
+      let rows = reportedTipRows(w, c, rel != null && rel <= 0);
       if (ens) {
         const q = qAt(ens, w), nm = ens.n_models_wk ? ens.n_models_wk[ens.weeks.indexOf(w)] : null;
         if (q) rows += `<div class="row"><span style="color:var(--median)">${t(dash ? 'tip.ensembleDash' : 'tip.ensemble')}${nm ? ` <span class="sm">${tn('tip.ensModels', nm)}</span>` : ''}</span><b>${fmtN(q[QI.med])} <span class="sm">${t('tip.ranges', { r50: fmtRange(q, 50), r95: fmtRange(q) })}</span></b></div>`;
@@ -174,12 +139,84 @@ function drawTS() {
   });
 }
 
+/* ---------- reported cases, shared with the Rt view's epidemic curve (rt.js drawRtTime) ---------- */
+/** observed counts for a location: the round's release (obs) and the latest (latest), with the flags the bars
+    and tooltips need */
+function caseObsCtx(loc) {
+  const obs = obsMap(S.obsRound, loc), latest = obsMap(S.obsLatest, loc);
+  const asOf = S.obsRound.as_of, latestAsOf = S.obsLatest.as_of, older = latestAsOf !== asOf;   // older: a round before the latest release
+  const lastComplete = S.obsLatest.last_complete_week;   // "week in progress" follows the latest release
+  // observed versions share one zero-padded week list, so "known at round time" is a date test: the week had
+  // started by that release (last_complete_week is the Saturday strictly before as_of)
+  const knownAtRound = w => older && w <= addDays(S.obsRound.last_complete_week, 7);
+  return { obs, latest, asOf, latestAsOf, older, lastComplete, knownAtRound };
+}
+/** weeks: union of observed weeks and round weeks, contiguous Saturdays; nowIdxAll = the reference week (or
+    the last complete week without a round) */
+function caseWeekList() {
+  const R = S.roundRef, lastComplete = S.obsLatest.last_complete_week;
+  let allWeeks = S.round ? S.round.weeks.slice() : S.obsRound.weeks.slice();
+  if (S.round) { const ow = S.obsRound.weeks; if (ow[0] < allWeeks[0]) { let w = ow[0]; const pre = []; while (w < allWeeks[0]) { pre.push(w); w = addDays(w, 7); } allWeeks = pre.concat(allWeeks); } }
+  if (S.round) { const lw = S.obsLatest.weeks, lastL = lw[lw.length - 1]; let w = allWeeks[allWeeks.length - 1]; while (w < lastL) { w = addDays(w, 7); allWeeks.push(w); } }   // observed weeks past the horizon of an old round
+  const nowIdxAll = R ? allWeeks.indexOf(R) : allWeeks.indexOf(lastComplete);
+  return { allWeeks, nowIdxAll };
+}
+/** hatch patterns for weeks in progress; p prefixes the ids (one set per SVG: a pattern inside a hidden SVG
+    does not paint) */
+function caseBarDefs(p) {
+  return `<defs><pattern id="${p}hatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="4" fill="#fff"/><rect width="2" height="4" fill="var(--past)"/></pattern>`
+    + `<pattern id="${p}hatchSince" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="4" fill="#fff"/><rect width="2" height="4" fill="var(--since)"/></pattern></defs>`;
+}
+/** one week's bar: current count; the part known at round time in --past, cases reported since the round in
+    --since, the week in progress hatched; a downward revision as a hollow outline */
+function caseBarSvg(w, c, x0, barW, y, y0, p) {
+  const { obs, latest, older, lastComplete, knownAtRound } = c;
+  const cur = latest[w], known = knownAtRound(w), atRound = older ? (obs[w] || 0) : cur, partial = w > lastComplete;
+  let s = '';
+  if (cur > 0) { const top = y(cur), base = Math.min(atRound, cur);
+    if (cur > base) {
+      s += `<rect x="${x0}" y="${top}" width="${barW}" height="${y0 - top}" fill="${partial ? `url(#${p}hatchSince)` : 'var(--since)'}" rx="2"/>`;
+      if (partial) s += `<rect x="${x0}" y="${top}" width="${barW}" height="${y0 - top}" fill="none" stroke="var(--since)" stroke-width="1" rx="2"/>`; }
+    if (base > 0) { const bt = y(base), rx = cur > base ? '' : ' rx="2"';   // square junction when stacked
+      s += `<rect x="${x0}" y="${bt}" width="${barW}" height="${y0 - bt}" fill="${partial ? `url(#${p}hatch)` : 'var(--past)'}"${rx}/>`;
+      if (partial) s += `<rect x="${x0}" y="${bt}" width="${barW}" height="${y0 - bt}" fill="none" stroke="var(--past)" stroke-width="1"${rx}/>`; } }
+  if (known && atRound > (cur || 0) && y(cur || 0) - y(atRound) >= 2)
+    s += `<rect x="${x0}" y="${y(atRound)}" width="${barW}" height="${y(cur || 0) - y(atRound)}" fill="none" stroke="var(--past)" stroke-width="1"/>`;
+  return s;
+}
+/** x axis: a tick every week, the first Saturday of each month labelled (a label that would collide with the
+    previous one is skipped) */
+function monthLabels(weeks, bx, y0) {
+  let s = '', lastMonth = weeks.length ? weeks[0].slice(0, 7) : null, lastLabelX = -Infinity;
+  weeks.forEach((w, i) => {
+    s += `<line x1="${bx(i)}" y1="${y0}" x2="${bx(i)}" y2="${y0 + 4}" stroke="var(--muted)"/>`;
+    const m = w.slice(0, 7);
+    if (m !== lastMonth && bx(i) - lastLabelX > (LANG === 'fr' ? 52 : 44)) { s += `<text x="${bx(i)}" y="${y0 + 16}" text-anchor="middle">${fmtDate(w)}</text>`; lastLabelX = bx(i); }
+    lastMonth = m;
+  });
+  return s;
+}
+/** tooltip rows for a week's reported count (latest release, the change since the round's release); noData:
+    say "no data" when nothing was reported */
+function reportedTipRows(w, c, noData) {
+  const { obs, latest, asOf, latestAsOf, lastComplete, knownAtRound } = c;
+  let rows = '';
+  if (latest[w] != null) {
+    const known = knownAtRound(w), diff = known ? latest[w] - obs[w] : 0;
+    rows += `<div class="row"><span>${t('tip.reported', { d: fmtDate(latestAsOf) })}${w > lastComplete ? ` <span class="sm">${t('tip.inProgress')}</span>` : ''}</span><b>${fmtN(latest[w])}${diff ? ` <span class="sm">${t('tip.since', { n: (diff > 0 ? '+' : '\u2212') + fmtN(Math.abs(diff)) })}</span>` : ''}</b></div>`;
+    if (known) rows += `<div class="row"><span>${t('tip.atRound', { d: fmtDate(asOf) })}</span><b>${fmtN(obs[w])}</b></div>`;
+  } else if (noData) rows += `<div class="row"><span>${t('tip.reportedLbl')}</span><b>${t('tip.noData')}</b></div>`;
+  return rows;
+}
+
 /* ---------- week-window brush under the chart ----------
    S.layout.weeks is null (default window) or {start, end} with ISO Saturdays or the sentinels 'first' /
    'last' (a side dragged to the strip's end follows the data as new weeks arrive). Persisted with the
-   panel layout (bdbv-layout, ?weeks=start,end, Reset layout). */
+   panel layout (bdbv-layout, ?weeks=start,end, Reset layout). The same window drives the Rt view's strip
+   (#rtBrush under the Rt chart and epidemic curve, rt.js). */
 const BRUSH_MIN = 4;
-let BRUSH = null;   // what drawBrush last rendered: {weeks, n, i0, i1, mL, mR}
+const BRUSH = {};   // per strip id, what drawBrush last rendered: {weeks, n, i0, i1, mL, mR}
+function clearBrush(id) { const b = document.getElementById(id); if (b) b.innerHTML = ''; BRUSH[id] = null; }
 
 /** [i0, i1] inclusive indices into allWeeks. Default: 24 weeks ending 4 weeks after the reference week. */
 function weekWindow(allWeeks, nowIdxAll) {
@@ -197,14 +234,16 @@ function weekWindow(allWeeks, nowIdxAll) {
   return [i0, i1];
 }
 
-function drawBrush(allWeeks, i0, i1, obs, mL, mR) {
-  const b = document.getElementById('tsBrush'); if (!b) return;
+/** the strip `id`: observed counts over all weeks, the window [i0, i1], and a band over `band` (the weeks
+    with model output, or with Rt) */
+function drawBrush(id, allWeeks, i0, i1, obs, mL, mR, band) {
+  const b = document.getElementById(id); if (!b) return;
   const W = b.clientWidth || 600, H = b.clientHeight || 38, n = allWeeks.length;
   const labels = W >= 320, top = 3, bh = H - top - (labels ? 12 : 3);
   const slot = (W - mL - mR) / Math.max(1, n), x = i => mL + i * slot;
   const vals = allWeeks.map(w => obs[w] || 0), vmax = Math.max(1, ...vals);
   let s = '';
-  const rw = S.round ? roundWeeks() : [];   // band over the weeks with model output (nowcast + forecast)
+  const rw = band || [];   // band over the weeks with model output (nowcast + forecast) or Rt
   if (rw.length) { const a = allWeeks.indexOf(rw[0]), z = allWeeks.indexOf(rw[rw.length - 1]);
     if (a >= 0 && z >= 0) s += `<rect x="${x(a)}" y="${top}" width="${x(z + 1) - x(a)}" height="${bh}" fill="var(--now)" opacity="0.1"/>`; }
   vals.forEach((v, i) => { if (v > 0) { const h = Math.max(1, v / vmax * bh);
@@ -218,31 +257,32 @@ function drawBrush(allWeeks, i0, i1, obs, mL, mR) {
   const label = `${t('ts.brush')} · ${fmtDate(allWeeks[i0])} – ${fmtDate(allWeeks[i1], true)}`;
   b.innerHTML = `<title>${label}</title>` + s;
   b.setAttribute('aria-label', label);
-  BRUSH = { weeks: allWeeks, n, i0, i1, mL, mR };
+  BRUSH[id] = { weeks: allWeeks, n, i0, i1, mL, mR };
 }
 
 /** pointer handling on the strip root (its content is re-rendered every frame, so nothing is attached
  *  to the handles themselves): handles resize, the window pans, a drag elsewhere draws a new window; a
  *  plain click does nothing; double-click restores the default window. */
-function wireBrush() {
-  const b = document.getElementById('tsBrush'); if (!b) return;
+function wireBrush(id, redraw) {
+  const b = document.getElementById(id); if (!b) return;
   let drag = null, raf = null;
-  const idxAt = cx => { const r = b.getBoundingClientRect(), slot = (r.width - BRUSH.mL - BRUSH.mR) / BRUSH.n;
-    return Math.max(0, Math.min(BRUSH.n - 1, Math.floor((cx - r.left - BRUSH.mL) / slot))); };
-  const set = (i0, i1) => {
-    S.layout.weeks = { start: i0 <= 0 ? 'first' : BRUSH.weeks[i0], end: i1 >= BRUSH.n - 1 ? 'last' : BRUSH.weeks[i1] };
-    if (!raf) raf = requestAnimationFrame(() => { raf = null; drawTS(); });
+  const st = () => BRUSH[id];
+  const idxAt = cx => { const B = st(), r = b.getBoundingClientRect(), slot = (r.width - B.mL - B.mR) / B.n;
+    return Math.max(0, Math.min(B.n - 1, Math.floor((cx - r.left - B.mL) / slot))); };
+  const set = (i0, i1) => { const B = st();
+    S.layout.weeks = { start: i0 <= 0 ? 'first' : B.weeks[i0], end: i1 >= B.n - 1 ? 'last' : B.weeks[i1] };
+    if (!raf) raf = requestAnimationFrame(() => { raf = null; redraw(); });
   };
   b.addEventListener('pointerdown', e => {
-    if (!BRUSH || e.button !== 0) return;
+    const B = st(); if (!B || e.button !== 0) return;
     const h = e.target.closest('.brush-h'), win = e.target.closest('.brush-win'), i = idxAt(e.clientX);
-    drag = { mode: h ? h.dataset.side : win ? 'pan' : 'new', x0: e.clientX, i0: BRUSH.i0, i1: BRUSH.i1, anchor: i, grab: i - BRUSH.i0, moved: false };
+    drag = { mode: h ? h.dataset.side : win ? 'pan' : 'new', x0: e.clientX, i0: B.i0, i1: B.i1, anchor: i, grab: i - B.i0, moved: false };
     b.setPointerCapture(e.pointerId); e.preventDefault();
   });
   b.addEventListener('pointermove', e => {
-    if (!drag) return;
+    if (!drag || !st()) return;
     if (!drag.moved) { if (Math.abs(e.clientX - drag.x0) < 4) return; drag.moved = true; document.body.classList.add('brushing'); document.body.dataset.brush = drag.mode === 'pan' ? 'pan' : 'resize'; }
-    const n = BRUSH.n, minW = Math.min(BRUSH_MIN, n), i = idxAt(e.clientX);
+    const n = st().n, minW = Math.min(BRUSH_MIN, n), i = idxAt(e.clientX);
     let i0 = drag.i0, i1 = drag.i1;
     if (drag.mode === 'start') i0 = Math.min(i, drag.i1 - minW + 1);
     else if (drag.mode === 'end') i1 = Math.max(i, drag.i0 + minW - 1);
@@ -254,5 +294,5 @@ function wireBrush() {
   const end = () => { if (!drag) return; const moved = drag.moved; drag = null;
     document.body.classList.remove('brushing'); delete document.body.dataset.brush; if (moved) saveLayout(); };
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => b.addEventListener(ev, end));
-  b.addEventListener('dblclick', () => { S.layout.weeks = null; drawTS(); saveLayout(); });
+  b.addEventListener('dblclick', () => { S.layout.weeks = null; redraw(); saveLayout(); });
 }

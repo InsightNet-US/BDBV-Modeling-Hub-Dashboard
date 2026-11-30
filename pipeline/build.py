@@ -356,6 +356,8 @@ def main() -> int:
         if has_rt:
             print(f"round {ref}: R_t ensemble: {rt_src or 'none'}"
                   + (f" ({len(models_out[rt_ens_id].get('rt', {}))} locations)" if rt_ens_id else ""))
+        # R_t dates join the week list, so a round with R_t but no case output still spans its R_t weeks
+        week_union.update(w for m in models_out.values() for r in m.get("rt", {}).values() for w in r["dates"])
         for mid in models_out:
             metadata.setdefault(mid, default_metadata(mid))
         weeks_all = saturdays(min(week_union), max(week_union))

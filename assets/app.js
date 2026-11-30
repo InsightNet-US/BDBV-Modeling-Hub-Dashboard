@@ -256,7 +256,9 @@ const LOWER_TABS = ['trend', 'cum'];
 const VIEWS = ['cases', 'rt'];
 const PANEL_KEY_RT = { weekly: 'panels.rtTime', cum: 'panels.rtLoc', map: 'panels.map' };
 const panelKey = p => (isRt() ? PANEL_KEY_RT : PANEL_KEY)[p];
-const GUTTER = 14, MAP_MIN = 320, TS_MIN = 260, CUM_MIN = 110;
+const GUTTER = 14, MAP_MIN = 320, CUM_MIN = 110;
+/** upper-left panel minimum: the Rt view stacks the Rt chart over an epidemic curve (style.css .ts.rtv) */
+const tsMin = () => isRt() ? 340 : 260;
 /** weekly-chart window {start, end}: ISO dates or the sentinels 'first' / 'last'; null when invalid */
 function validWeeks(x) {
   if (!x || typeof x !== 'object') return null;
@@ -369,8 +371,8 @@ function clampCol(v) {
   return Math.min(Math.max(v, leftMin / w), (w - GUTTER - MAP_MIN) / w);
 }
 function clampRow(v) {
-  const f = leftFree(); if (!(f > TS_MIN + CUM_MIN)) return Math.min(Math.max(v, 0.2), 0.85);
-  return Math.min(Math.max(v, TS_MIN / f), (f - CUM_MIN) / f);
+  const f = leftFree(), tm = tsMin(); if (!(f > tm + CUM_MIN)) return Math.min(Math.max(v, 0.2), 0.85);
+  return Math.min(Math.max(v, tm / f), (f - CUM_MIN) / f);
 }
 /** drag / keyboard handling for a gutter; set() receives the new fraction, done() runs when a gesture ends */
 function splitter(el, axis, { get, set, done, reset }) {
@@ -720,7 +722,7 @@ function wire() {
   $('drawerClose').addEventListener('click', () => toggleDrawer(false));
   $('drawerBg').addEventListener('click', () => toggleDrawer(false));
   window.addEventListener('resize', drawLeft);
-  wireLayout(); wireBrush();
+  wireLayout(); wireBrush('tsBrush', drawTS); wireBrush('rtBrush', drawRtTime);
   // panels change height when their headers wrap or a gutter is dragged; redraw charts when their drawing
   // area resizes. While dragging, the map keeps its origin fixed (no pan) and is settled on pointer-up.
   let raf = null;

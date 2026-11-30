@@ -254,6 +254,8 @@ Try it: the French interface is on the live dashboard, add `?lang=fr` to the add
 |  | No Rt here from: {list} | Pas de Rt ici pour : {list} | Pas de Rt ici pour : OHTJHU-BM, CEPH-Rtrend_BDBV |
 | after the ensemble name in the Rt chart tooltip *(one)* | (average of {n} model) | (moyenne de {n} modèle) | (moyenne de 1 modèle) |
 | after the ensemble name in the Rt chart tooltip *(other)* | (average of {n} models) | (moyenne de {n} modèles) | (moyenne de 3 modèles) |
+| label of the epidemic curve under the Rt chart | Reported cases | Cas signalés | Cas signalés |
+| Rt chart note when the time window holds none of the Rt weeks | Rt estimates are for {d}: widen the time window below to see them. | Les estimations de Rt portent sur {d} : élargissez la fenêtre de temps ci-dessous pour les voir. | Les estimations de Rt portent sur 24 oct. : élargissez la fenêtre de temps ci-dessous pour les voir. |
 | Rt chart note when the ticked ensemble has no estimate for the location | No ensemble Rt for {loc}: it needs at least {n} models. Rt here from: {list}. Tick them in Models to see them. | Pas de Rt d’ensemble pour {loc} : il faut au moins {n} modèles. Rt ici pour : {list}. Cochez-les dans Modèles pour les afficher. | Pas de Rt d’ensemble pour Ituri : il faut au moins 3 modèles. Rt ici pour : OHTJHU-BM, CEPH-Rtrend_BDBV. Cochez-les dans Modèles pour les afficher. |
 
 ## Rt view: Rt by location

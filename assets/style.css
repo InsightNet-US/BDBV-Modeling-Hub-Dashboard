@@ -101,6 +101,7 @@ body.resizing-row{cursor:row-resize}
 .panel .bd{padding:10px 14px;flex:1;min-height:0;position:relative}
 .left{display:flex;flex-direction:column;gap:0;min-height:0}
 .ts{flex:1 1 0;min-height:260px}
+.ts.rtv{min-height:340px}   /* Rt chart over the epidemic curve */
 /* weekly panel: chart above a fixed-height brush strip that picks the weeks shown */
 .ts .bd{display:flex;flex-direction:column}
 #tsChart{flex:1 1 0;min-height:0}
@@ -109,8 +110,8 @@ body.view-rt .casev,body:not(.view-rt) .rtv{display:none!important}
 #rtChart{flex:1 1 0;min-height:0;display:block}
 #rtLegend{flex:none;padding:0 0 4px}#rtLegend:empty{display:none}
 #viewToggle button{font-weight:600}
-#tsBrush{flex:none;height:38px;width:100%;display:block;touch-action:none;cursor:crosshair;margin-top:2px}
-#tsBrush text{font-size:9px}
+#tsBrush,#rtBrush{flex:none;height:38px;width:100%;display:block;touch-action:none;cursor:crosshair;margin-top:2px}
+#tsBrush text,#rtBrush text{font-size:9px}
 .brush-win{fill:var(--accent);fill-opacity:.12;stroke:var(--accent);stroke-width:1;cursor:grab}
 .brush-h{fill:#fff;stroke:var(--accent);stroke-width:1.2;cursor:ew-resize}
 body.brushing,body.brushing *{user-select:none;cursor:ew-resize!important}
@@ -224,6 +225,7 @@ footer .spacer{flex:1}
   .ribbon{position:sticky;bottom:0;z-index:1100}
   .grid{grid-template-columns:1fr;grid-template-rows:auto 520px;flex:none;gap:14px}
   .left{gap:14px}.ts{flex:none;height:400px}.cum{max-height:none}
+  .ts.rtv{height:520px}   /* Rt chart over the epidemic curve */
   .split{display:none}
   .grid.no-map,.grid.all-hidden{grid-template-rows:auto}
   .grid.no-left{grid-template-rows:520px}
