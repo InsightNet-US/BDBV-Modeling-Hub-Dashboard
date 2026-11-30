@@ -47,9 +47,8 @@ Try it: the French interface is on the live dashboard, add `?lang=fr` to the add
 
 | Where | English | French | Example (French) |
 |---|---|---|---|
-|  | View | Vue | Vue |
-|  | Cases | Cas | Cas |
-|  | Rt | Rt | Rt |
+|  | See Rt | Voir Rt | Voir Rt |
+|  | See Cases | Voir les cas | Voir les cas |
 
 ## Header / panel labels
 

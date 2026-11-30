@@ -317,8 +317,10 @@ function applyLayoutCSS() {
   document.querySelectorAll('#lowerTabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.t === L.tab));
   $('trendThrWrap').classList.toggle('hidden', L.tab !== 'trend'); $('trendThr').value = L.trend;
   document.body.classList.toggle('view-rt', isRt());
-  setToggle('viewToggle', 'v', S.view);
-  document.querySelectorAll('#viewToggle button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.view));
+  // the title-line link leads to the other view
+  const vl = $('viewLink'), other = isRt() ? 'cases' : 'rt';
+  vl.setAttribute('data-i18n', isRt() ? 'view.seeCases' : 'view.seeRt'); vl.textContent = t(vl.getAttribute('data-i18n'));
+  vl.dataset.v = other; vl.setAttribute('href', `?view=${other}`);
   const tag = document.querySelector('.tagline'); tag.setAttribute('data-i18n', isRt() ? 'hdr.subtitleRt' : 'hdr.subtitle'); tag.textContent = t(tag.getAttribute('data-i18n'));
   $('vsplit').setAttribute('aria-valuenow', Math.round(L.col * 100));
   $('hsplit').setAttribute('aria-valuenow', Math.round((L.row == null ? rowFraction() : L.row) * 100));
@@ -548,7 +550,7 @@ async function init() {
   if (S.rtMapPref && !known(S.rtMapPref)) S.rtMapPref = null;
   // the Rt view is offered once some round has Rt estimates
   const anyRt = manifest.rounds.some(r => r.rt);
-  $('viewToggle').classList.toggle('hidden', !anyRt);
+  $('viewLink').classList.toggle('hidden', !anyRt);
   if (!anyRt && isRt()) { S.view = 'cases'; applyLayoutCSS(); }
   S.ensembleId = manifest.ensemble_model_id && models[manifest.ensemble_model_id] ? manifest.ensemble_model_id : null;
   S.ensembleSource = S.ensembleId ? (manifest.ensemble_source || 'hub') : null;
@@ -686,7 +688,7 @@ function wire() {
   $('hzSel').addEventListener('change', e => { S.location = e.target.value || locProvince(S.location) || NATIONAL; onLocationChange(); });
   document.querySelectorAll('#layerToggle button').forEach(b => b.addEventListener('click', () => setLayer(b.dataset.l, b.dataset.l === 'hz' ? locProvince(S.location) : null)));
   $('mapWeekSel').addEventListener('change', e => (isRt() ? setRtWeek : setMapWeek)(e.target.value));
-  document.querySelectorAll('#viewToggle button').forEach(b => b.addEventListener('click', () => setView(b.dataset.v)));
+  $('viewLink').addEventListener('click', e => { e.preventDefault(); setView(e.currentTarget.dataset.v); });
   document.querySelectorAll('#rtMetricToggle button').forEach(b => b.addEventListener('click', () => { S.rtMetric = b.dataset.r; setToggle('rtMetricToggle', 'r', S.rtMetric); drawMap(); }));
   document.querySelectorAll('#metricToggle button').forEach(b => b.addEventListener('click', () => { S.mapMetric = b.dataset.m; setToggle('metricToggle', 'm', S.mapMetric);
     // P(increase) exists for weeks 0 to +3 only: from another week, go to week 0 (or the first week after it)
