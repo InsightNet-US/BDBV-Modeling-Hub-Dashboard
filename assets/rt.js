@@ -102,8 +102,9 @@ function drawRtTime() {
     + `<span class="chip"><i style="background:repeating-linear-gradient(135deg,var(--past) 0 2px,#fff 2px 4px)"></i>${t('ts.leg.inProgress')}</span>`;
 
   // geometry, measured after the legend is in place: Rt area on top, curve below, month labels at the bottom
-  const W = svg.clientWidth || 360, H = svg.clientHeight || 300, mL = 42, mR = 12, mT = 10, mB = 22, gap = 24;
-  const ph = Math.max(60, H - mT - mB - gap), rtB = mT + ph * 0.58, cT = rtB + gap, cB = H - mB;
+  // (the curve takes about a quarter of the height, under a divider with its own title)
+  const W = svg.clientWidth || 360, H = svg.clientHeight || 300, mL = 42, mR = 12, mT = 10, mB = 22, gap = 34;
+  const ph = Math.max(60, H - mT - mB - gap), rtB = mT + ph * 0.75, cT = rtB + gap, cB = H - mB;
   const slot = (W - mL - mR) / weeks.length, bx = i => mL + (i + 0.5) * slot, edge = i => mL + i * slot;
   const textW = (str, fs) => { _mctx.font = `${fs}px ${getComputedStyle(svg).fontFamily}`; return _mctx.measureText(str).width; };
 
@@ -113,7 +114,7 @@ function drawRtTime() {
   let s = caseBarDefs('rt');
   // mapped Rt week across both areas, growing / declining tints, grid and labels
   const mapIdx = hasRt ? weeks.indexOf(S.rtWeek) : -1;
-  if (mapIdx >= 0) s += `<rect x="${edge(mapIdx)}" y="${mT}" width="${slot}" height="${cB - mT}" fill="var(--accent)" opacity="0.1"/>`;
+  if (mapIdx >= 0) [[mT, rtB], [cT, cB]].forEach(([a, z]) => { s += `<rect x="${edge(mapIdx)}" y="${a}" width="${slot}" height="${z - a}" fill="var(--accent)" opacity="0.1"/>`; });
   const y1line = yOf(1);
   s += `<rect x="${mL}" y="${mT}" width="${W - mL - mR}" height="${y1line - mT}" fill="${RT_UP}" opacity="0.06"/>`;
   s += `<rect x="${mL}" y="${y1line}" width="${W - mL - mR}" height="${rtB - y1line}" fill="${RT_DOWN}" opacity="0.06"/>`;
@@ -147,16 +148,19 @@ function drawRtTime() {
   // epidemic curve: reported cases for the location, bars as on the case page
   const vals = [1]; weeks.forEach(w => { if (c.latest[w] != null) vals.push(c.latest[w]); if (c.obs[w] != null) vals.push(c.obs[w]); });
   const ax = niceAxis(Math.max(...vals) * 1.08), yc = v => cB - (v / ax.top) * (cB - cT);
+  // divider between the two charts, the curve's title in the gap
+  s += `<line x1="0" y1="${rtB + 11}" x2="${W}" y2="${rtB + 11}" stroke="#c3cbd5" stroke-width="1"/>`;
+  s += `<text x="${mL}" y="${cT - 6}" style="font-size:10px;font-weight:600;fill:#3d4856">${t('rt.epiAxis')}</text>`;
+  const every = Math.max(1, Math.ceil(18 / ((cB - cT) / ax.n)));   // thin the labels on a short axis
   for (let g = 0; g <= ax.n; g++) { const v = ax.step * g, yy = yc(v);
     if (g) s += `<line x1="${mL}" y1="${yy}" x2="${W - mR}" y2="${yy}" stroke="var(--line)"/>`;
-    s += `<text x="${mL - 5}" y="${yy + 3}" text-anchor="end" style="font-size:9px">${fmtN(v)}</text>`; }
-  s += `<text x="${mL + 5}" y="${cT + 9}" style="font-size:9px;font-style:italic;fill:#5b6675">${t('rt.epiAxis')}</text>`;
+    if (g % every === 0) s += `<text x="${mL - 5}" y="${yy + 3}" text-anchor="end" style="font-size:9px">${fmtN(v)}</text>`; }
   const barW = Math.min(slot * 0.66, 26);
   weeks.forEach((w, i) => { s += caseBarSvg(w, c, bx(i) - barW / 2, barW, yc, cB, 'rt'); });
   s += `<line x1="${mL}" y1="${cB}" x2="${W - mR}" y2="${cB}" stroke="var(--muted)"/>`;
   s += monthLabels(weeks, bx, cB);
   // the reference week (round): faint guide across both areas
-  if (nowIdx >= 0) s += `<line x1="${edge(nowIdx)}" y1="${mT}" x2="${edge(nowIdx)}" y2="${cB}" stroke="var(--now)" stroke-width="1" opacity="0.35" stroke-dasharray="2 3"/>`;
+  if (nowIdx >= 0) [[mT, rtB], [cT, cB]].forEach(([a, z]) => { s += `<line x1="${edge(nowIdx)}" y1="${a}" x2="${edge(nowIdx)}" y2="${z}" stroke="var(--now)" stroke-width="1" opacity="0.35" stroke-dasharray="2 3"/>`; });
   svg.innerHTML = s;
   drawBrush('rtBrush', allWeeks, i0, i1, c.latest, mL, mR, hasRt ? rtWeeks() : []);
 
