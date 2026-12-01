@@ -99,7 +99,9 @@ body.resizing-row{cursor:row-resize}
 .panel .hd .sub{font-size:11px;color:var(--muted)}
 .panel .hd .spacer{flex:1}
 .panel .bd{padding:10px 14px;flex:1;min-height:0;position:relative}
-.left{display:flex;flex-direction:column;gap:0;min-height:0}
+/* when the panels' minimum heights exceed a short window, the column scrolls instead of spilling under the
+   models ribbon and footer */
+.left{display:flex;flex-direction:column;gap:0;min-height:0;overflow-y:auto;overflow-x:hidden}
 .ts{flex:1 1 0;min-height:260px}
 .ts.rtv{min-height:340px}   /* Rt chart over the epidemic curve */
 /* weekly panel: chart above a fixed-height brush strip that picks the weeks shown */
@@ -226,7 +228,7 @@ footer .spacer{flex:1}
   body{height:auto}
   .ribbon{position:sticky;bottom:0;z-index:1100}
   .grid{grid-template-columns:1fr;grid-template-rows:auto 520px;flex:none;gap:14px}
-  .left{gap:14px}.ts{flex:none;height:400px}.cum{max-height:none}
+  .left{gap:14px;overflow:visible}.ts{flex:none;height:400px}.cum{max-height:none}
   .ts.rtv{height:520px}   /* Rt chart over the epidemic curve */
   .split{display:none}
   .grid.no-map,.grid.all-hidden{grid-template-rows:auto}
