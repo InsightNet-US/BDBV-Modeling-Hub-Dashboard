@@ -31,7 +31,7 @@ Try it: the French interface is on the live dashboard, add `?lang=fr` to the add
 |---|---|---|---|
 | after the title "BDBV Modeling Hub" | · nowcasts & forecasts of weekly confirmed cases | · estimations en temps réel et prévisions des cas confirmés hebdomadaires | · estimations en temps réel et prévisions des cas confirmés hebdomadaires |
 |  | · estimates of the effective reproduction number (Rt) | · estimations du nombre de reproduction effectif (Rt) | · estimations du nombre de reproduction effectif (Rt) |
-| start of the header sentence "Projections of [Cases\|Rt] from [round], data as of …" | Projections of | Projections de | Projections de |
+| start of the header sentence "Projections of [Cases\|Rt] from [round], data as of …" | Projections of | Projections | Projections |
 | in that sentence, before the round selector | from | au | au |
 |  | Earlier round | Cycle de projection précédent | Cycle de projection précédent |
 |  | Later round | Cycle de projection suivant | Cycle de projection suivant |
@@ -48,8 +48,8 @@ Try it: the French interface is on the live dashboard, add `?lang=fr` to the add
 
 | Where | English | French | Example (French) |
 |---|---|---|---|
-| view menu in the header sentence (also shown as plain text when no round has Rt) | Cases | cas | cas |
-| view menu in the header sentence | Rt | Rt | Rt |
+| view menu in the header sentence (also shown as plain text when no round has Rt) | Cases | des cas | des cas |
+| view menu in the header sentence | Rt | de Rt | de Rt |
 | hover text of the view menu | What the dashboard shows: case nowcasts and forecasts, or estimates of the effective reproduction number | Ce que montre le tableau de bord : estimations en temps réel et prévisions des cas, ou estimations du nombre de reproduction effectif | Ce que montre le tableau de bord : estimations en temps réel et prévisions des cas, ou estimations du nombre de reproduction effectif |
 
 ## Header / panel labels
