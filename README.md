@@ -161,9 +161,9 @@ cases view; everything else is the Rt view's own:
 - **Rt by location** (lower left): the map model's estimates for the mapped week, the country and provinces
   (or, on the health-zone layer, the selected province and its zones) sorted by median, with median and
   P(Rt > 1) at the right; clicking a row selects that location.
-- **Map**: the map model's median Rt (log scale diverging at 1, from ≤0.5 green through white to ≥2
-  magenta, ColorBrewer PiYG) or P(Rt > 1) (pale yellow at 0% to navy at 100%, ColorBrewer YlGnBu, 50% marked on
-  the legend), for the week chosen in the map's week menu (the round's Rt weeks). Each outcome has its own colour
+- **Map**: the map model's median Rt (log scale diverging at 1, from ≤0.5 green through a pale cream at 1 to
+  ≥2 magenta, ColorBrewer PiYG) or P(Rt > 1) (diverging at 50%: navy at 0% through cream to dark gold at 100%,
+  50% marked on the legend), for the week chosen in the map's week menu (the round's Rt weeks). Each outcome has its own colour
   scale: the Rt scales are not shared with the case maps or the trend tab.
 
 The view and the Rt ticks are remembered per browser and in copied links (`?view=rt`,
