@@ -150,8 +150,8 @@ cases view; everything else is the Rt view's own:
   ensemble has no estimate, the chart names the models that do.
 - **Rt over time** (upper left): each ticked model's estimates for the selected location at every week it
   gave (week 0 and, for some teams, earlier weeks): a box plot per week (thin 95% bar, 50% box, median dot),
-  the models side by side; a dark line at Rt = 1, the area above tinted orange
-  (growing) and below teal (declining); very wide upper intervals are cut with an arrow. Under it, on the
+  the models side by side; a dark line at Rt = 1, the area above tinted magenta
+  (growing) and below green (declining), the ends of the median Rt map scale; very wide upper intervals are cut with an arrow. Under it, on the
   same time axis, an epidemic curve of the location's reported cases (bars as in the weekly cases chart), and
   the same time-window strip as the cases view: the window is shared by both views. The tooltip gives each
   model's median, intervals and P(Rt > 1) and the week's reported count. Clicking a week with Rt maps it;
@@ -161,8 +161,10 @@ cases view; everything else is the Rt view's own:
 - **Rt by location** (lower left): the map model's estimates for the mapped week, the country and provinces
   (or, on the health-zone layer, the selected province and its zones) sorted by median, with median and
   P(Rt > 1) at the right; clicking a row selects that location.
-- **Map**: the map model's median Rt (log scale diverging at 1, from ≤0.5 teal to ≥2 orange) or P(Rt > 1)
-  (diverging at 50%), for the week chosen in the map's week menu (the round's Rt weeks).
+- **Map**: the map model's median Rt (log scale diverging at 1, from ≤0.5 green through white to ≥2
+  magenta, ColorBrewer PiYG) or P(Rt > 1) (pale yellow at 0% to navy at 100%, ColorBrewer YlGnBu, 50% marked on
+  the legend), for the week chosen in the map's week menu (the round's Rt weeks). Each outcome has its own colour
+  scale: the Rt scales are not shared with the case maps or the trend tab.
 
 The view and the Rt ticks are remembered per browser and in copied links (`?view=rt`,
 `?rtmodels=TEAM-model,…` or `none`, `?rtmapmodel=`).

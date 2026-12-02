@@ -16,7 +16,7 @@
      location (the country and provinces, or the zones of the selected province on the zone layer), sorted
      by median, with the same Rt = 1 line; a click selects the location. */
 const RI = { lo95: 0, lo50: 1, med: 2, hi50: 3, hi95: 4 };
-const RT_UP = '#e07b39', RT_DOWN = '#2a9d8f';   // trend tab's increase / decrease colours
+const RT_UP = RT_STOPS[9], RT_DOWN = RT_STOPS[1];   // growing / declining: the ends of the median Rt map scale (palette.js)
 // intervals kept faint so the medians carry the chart: 95% bar, 50% box fill and edge opacity
 const RT_IV = { w95: 0.35, fill50: 0.15, edge50: 0.45 };
 /** {dates, q, p_gt1} for a model and location in the current round, or null */

@@ -128,8 +128,8 @@ function mapRt(code) {
 }
 /** subtitle key, legend ends and gradient per metric (kept together so they cannot drift apart) */
 function metricInfo() {
-  if (isRt()) return S.rtMetric === 'p' ? { sub: 'map.subRtP', lo: fmtPct(0), hi: fmtPct(1), gradient: I_GRADIENT }
-    : { sub: 'map.subRtMedian', lo: `≤${fmtR(RT_MAP_MIN).replace(/[.,]?0+$/, '')}`, hi: `≥${fmtR(RT_MAP_MAX).replace(/[.,]?0+$/, '')}`, gradient: I_GRADIENT };
+  if (isRt()) return S.rtMetric === 'p' ? { sub: 'map.subRtP', lo: fmtPct(0), hi: fmtPct(1), gradient: RTP_GRADIENT }
+    : { sub: 'map.subRtMedian', lo: `≤${fmtR(RT_MAP_MIN).replace(/[.,]?0+$/, '')}`, hi: `≥${fmtR(RT_MAP_MAX).replace(/[.,]?0+$/, '')}`, gradient: RT_GRADIENT };
   if (S.mapMetric === 'presence') return { sub: 'map.subPresence', lo: fmtPct(0), hi: fmtPct(1), gradient: P_GRADIENT };
   if (S.mapMetric === 'increase') return { sub: 'map.subIncrease', lo: fmtPct(0), hi: fmtPct(1), gradient: I_GRADIENT };
   return { sub: 'map.subMedian', lo: '0', hi: fmtN(scale.vmax), gradient: N_GRADIENT };
@@ -142,7 +142,7 @@ function featStyle(f, level) {
   if (!code) return { color: '#9aa3ad', weight: 0.5, dashArray: '2 3', fillColor: '#eceff3', fillOpacity: 0.3 };
   if (v == null) return { color: selected ? '#0b0f14' : '#6b7684', weight: w, dashArray: selected ? null : '3 3', fillColor: '#e6e9ee', fillOpacity: 0.5 };
   // cases: log(1 + x) scale from 0 (white) to the layer's maximum
-  const fill = isRt() ? (S.rtMetric === 'p' ? colorForInc(v) : colorForRt(v)) : S.mapMetric === 'presence' ? colorForP(v) : S.mapMetric === 'increase' ? colorForInc(v) : colorFor(Math.log1p(v) / Math.log1p(scale.vmax));
+  const fill = isRt() ? (S.rtMetric === 'p' ? colorForRtP(v) : colorForRt(v)) : S.mapMetric === 'presence' ? colorForP(v) : S.mapMetric === 'increase' ? colorForInc(v) : colorFor(Math.log1p(v) / Math.log1p(scale.vmax));
   return { color: '#0b0f14', weight: w, dashArray: null, fillColor: fill, fillOpacity: 0.8 };
 }
 /* dissolved province outline on the zone layer: heavier for the province in focus */

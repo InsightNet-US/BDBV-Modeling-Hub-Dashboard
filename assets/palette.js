@@ -73,7 +73,16 @@ function colorFor(p) {
   return mix(N_STOPS[i], N_STOPS[i + 1], x - i);
 }
 
-/* Rt map (rt.js view): median Rt on a log2 scale diverging at 1, from RT_MAP_MIN (deep teal) to RT_MAP_MAX
-   (deep orange), same colours as P(increase) */
+/* Rt outcomes have scales of their own (no scale is shared across outcomes).
+   Median Rt: ColorBrewer PiYG on a log2 scale diverging at 1, green (declining) from RT_MAP_MIN through white at
+   1 to magenta (growing) at RT_MAP_MAX; the legend bar marks Rt = 1. The Rt charts' declining / growing tints
+   (rt.js RT_DOWN / RT_UP) are this scale's ends. */
 const RT_MAP_MIN = 0.5, RT_MAP_MAX = 2;
-function colorForRt(r) { return colorForInc((Math.log2(Math.min(RT_MAP_MAX, Math.max(RT_MAP_MIN, r))) + 1) / 2); }
+const RT_STOPS = ['#276419', '#4d9221', '#7fbc41', '#b8e186', '#e6f5d0', '#f7f7f7', '#fde0ef', '#f1b6da', '#de77ae', '#c51b7d', '#8e0152'];
+const RT_GRADIENT = `linear-gradient(90deg,transparent calc(50% - 1px),#1b2430 calc(50% - 1px) calc(50% + 1px),transparent calc(50% + 1px)),linear-gradient(90deg,${RT_STOPS.join(',')})`;
+const ramp = (stops, x) => { x = Math.max(0, Math.min(1, x)) * (stops.length - 1); const i = Math.min(stops.length - 2, Math.floor(x)); return mix(stops[i], stops[i + 1], x - i); };
+function colorForRt(r) { return ramp(RT_STOPS, (Math.log2(Math.min(RT_MAP_MAX, Math.max(RT_MAP_MIN, r))) + 1) / 2); }
+/* P(Rt > 1): ColorBrewer YlGnBu sequential, pale yellow at 0% to deep navy at 100%; the legend bar marks 50% */
+const RTP_STOPS = ['#ffffd9', '#edf8b1', '#c7e9b4', '#7fcdbb', '#41b6c4', '#1d91c0', '#225ea8', '#253494', '#081d58'];
+const RTP_GRADIENT = `linear-gradient(90deg,transparent calc(50% - 1px),#1b2430 calc(50% - 1px) calc(50% + 1px),transparent calc(50% + 1px)),linear-gradient(90deg,${RTP_STOPS.join(',')})`;
+function colorForRtP(p) { return ramp(RTP_STOPS, p); }
