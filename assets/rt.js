@@ -89,17 +89,15 @@ function drawRtTime() {
       : t('rt.noLoc', { loc: locName(loc) });
   } else if (!shown.length) note = t('rt.outsideWindow', { d: [...new Set(sel.flatMap(x => x.d.dates))].sort().map(w => fmtDate(w)).join(', ') });
 
-  // legend: model chips (click: map), the interval keys, the Rt = 1 line, ticked models without Rt here, then
-  // the curve's keys as on the case page
-  const { asOf, latestAsOf, older } = c;
+  // legend: model chips (click: map), the interval keys, the Rt = 1 line, ticked models without Rt here, and the
+  // curve's reported-cases blue (plus the lighter blue for cases reported since, in past rounds)
   legend.innerHTML = sel.map(x => `<span class="chip pick${x.id === S.rtMapModel ? ' onmap' : ''}" data-model="${x.id}" title="${esc(t(x.id === S.rtMapModel ? 'ts.leg.onMap' : 'ts.leg.mapTitle'))}">${x.id === S.rtEnsembleId ? '<i style="border:1.5px dashed var(--median);background:transparent"></i>' : `<i style="background:${modelColor(x.id)}"></i>`}${esc(modelLabel(x.id))}</span>`).join('')
     + (sel.length ? `<span class="chip"><svg width="10" height="12" style="vertical-align:middle"><rect x="1" y="2" width="8" height="8" fill="#5f6b7a" fill-opacity="${RT_IV.fill50}" stroke="#5f6b7a" stroke-opacity="${RT_IV.edge50}" stroke-width="1.2"/></svg>${t('rt.i50')}</span>`
       + `<span class="chip"><svg width="6" height="14" style="vertical-align:middle"><line x1="3" y1="0" x2="3" y2="14" stroke="#5f6b7a" stroke-width="1.5" opacity="${RT_IV.w95}"/></svg>${t('rt.i95')}</span>` : '')
     + `<span class="chip"><svg width="18" height="8" style="vertical-align:middle"><line x1="0" y1="4" x2="18" y2="4" stroke="#1b2430" stroke-width="1.5"/></svg>${t('rt.one')}</span>`
     + (missing.length && sel.length ? `<span class="chip" style="font-style:italic">${esc(t('rt.missing', { list: missing.map(modelLabel).join(', ') }))}</span>` : '')
-    + `<span class="chip"><i style="background:var(--past)"></i>${t('ts.leg.reported', { d: fmtDate(asOf) })}</span>`
-    + (older ? `<span class="chip"><i style="background:var(--since)"></i>${t('ts.leg.since', { d: fmtDate(latestAsOf) })}</span>` : '')
-    + `<span class="chip"><i style="background:repeating-linear-gradient(135deg,var(--past) 0 2px,#fff 2px 4px)"></i>${t('ts.leg.inProgress')}</span>`;
+    + `<span class="chip"><i style="background:var(--past)"></i>${t('ts.leg.reported', { d: fmtDate(c.asOf) })}</span>`
+    + (c.older ? `<span class="chip"><i style="background:var(--since)"></i>${t('ts.leg.since', { d: fmtDate(c.latestAsOf) })}</span>` : '');
 
   // geometry, measured after the legend is in place: Rt area on top, curve below, month labels at the bottom
   // (the curve takes about a quarter of the height, under a divider with its own title)

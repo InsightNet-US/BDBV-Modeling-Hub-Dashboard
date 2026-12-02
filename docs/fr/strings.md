@@ -58,6 +58,7 @@ Try it: the French interface is on the live dashboard, add `?lang=fr` to the add
 | label before the map model selector | Model | Modèle | Modèle |
 | note in the panels and the map subtitle when no model is ticked | No model ticked: choose in Models | Aucun modèle coché : choisir dans Modèles | Aucun modèle coché : choisir dans Modèles |
 | the same note when the ticked models are not in the round shown | None of the ticked models submitted this round: choose in Models | Aucun des modèles cochés n’a soumis pour ce cycle : choisir dans Modèles | Aucun des modèles cochés n’a soumis pour ce cycle : choisir dans Modèles |
+| joins the upper-left panel title and the selected location, e.g. "Weekly confirmed cases for Haut Uele" | for | pour | pour |
 
 ## Preview marks (preview copy)
 

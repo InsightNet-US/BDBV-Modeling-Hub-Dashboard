@@ -83,6 +83,7 @@ en: {
   'dd.nModels': { one: '{n} model', other: '{n} models' },
   // weekly chart
   'ts.title': 'Weekly confirmed cases',
+  'common.for': 'for',
   'ts.leg.reported': 'reported (as of {d})',
   'ts.leg.inProgress': 'week in progress',
   'ts.leg.since': 'reported since (as of {d})',
@@ -358,6 +359,7 @@ fr: {
   'dd.all': 'Tous les modèles',
   'dd.nModels': { one: '{n} modèle', other: '{n} modèles' },
   'ts.title': 'Cas confirmés hebdomadaires',
+  'common.for': 'pour',
   'ts.leg.reported': 'déclarés (au {d})',
   'ts.leg.inProgress': 'semaine en cours',
   'ts.leg.since': 'déclarés depuis (au {d})',
