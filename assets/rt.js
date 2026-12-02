@@ -63,6 +63,9 @@ function rtNoteSvg(msg, x, y, width) {
 /* Rt over time: the Rt estimates (top) over an epidemic curve of reported cases (bottom) on one time axis, the
    weeks of the case page's window (timeseries.js weekWindow, shared S.layout.weeks) with the same brush strip
    under it (#rtBrush). */
+/** legend key drawn like the chart's marks: a small box plot (95% bar, 50% box, median dot) in the model's
+    colour; the ensemble gets its own colour, as in the chart (no dashed swatch: it is not drawn dashed here) */
+const rtGlyph = col => `<svg width="10" height="14" style="vertical-align:middle;margin-right:4px"><line x1="5" y1="0" x2="5" y2="14" stroke="${col}" stroke-width="1.5" opacity="${RT_IV.w95}"/><rect x="2" y="3" width="6" height="8" fill="${col}" fill-opacity="${RT_IV.fill50}" stroke="${col}" stroke-opacity="${RT_IV.edge50}" stroke-width="1.2"/><circle cx="5" cy="7" r="2.6" fill="${col}" stroke="#fff" stroke-width="0.8"/></svg>`;
 function drawRtTime() {
   const svg = document.getElementById('rtChart'), legend = document.getElementById('rtLegend');
   if (S.layout.hidden.has('weekly')) return;   // panel hidden: drawn again when shown
@@ -91,7 +94,7 @@ function drawRtTime() {
 
   // legend: model chips (click: map), the interval keys, the Rt = 1 line, ticked models without Rt here, and the
   // curve's reported-cases blue (plus the lighter blue for cases reported since, in past rounds)
-  legend.innerHTML = sel.map(x => `<span class="chip pick${x.id === S.rtMapModel ? ' onmap' : ''}" data-model="${x.id}" title="${esc(t(x.id === S.rtMapModel ? 'ts.leg.onMap' : 'ts.leg.mapTitle'))}">${x.id === S.rtEnsembleId ? '<i style="border:1.5px dashed var(--median);background:transparent"></i>' : `<i style="background:${modelColor(x.id)}"></i>`}${esc(modelLabel(x.id))}</span>`).join('')
+  legend.innerHTML = sel.map(x => `<span class="chip pick${x.id === S.rtMapModel ? ' onmap' : ''}" data-model="${x.id}" title="${esc(t(x.id === S.rtMapModel ? 'ts.leg.onMap' : 'ts.leg.mapTitle'))}">${rtGlyph(modelColor(x.id))}${esc(modelLabel(x.id))}</span>`).join('')
     + (sel.length ? `<span class="chip"><svg width="10" height="12" style="vertical-align:middle"><rect x="1" y="2" width="8" height="8" fill="#5f6b7a" fill-opacity="${RT_IV.fill50}" stroke="#5f6b7a" stroke-opacity="${RT_IV.edge50}" stroke-width="1.2"/></svg>${t('rt.i50')}</span>`
       + `<span class="chip"><svg width="6" height="14" style="vertical-align:middle"><line x1="3" y1="0" x2="3" y2="14" stroke="#5f6b7a" stroke-width="1.5" opacity="${RT_IV.w95}"/></svg>${t('rt.i95')}</span>` : '')
     + `<span class="chip"><svg width="18" height="8" style="vertical-align:middle"><line x1="0" y1="4" x2="18" y2="4" stroke="#1b2430" stroke-width="1.5"/></svg>${t('rt.one')}</span>`
