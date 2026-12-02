@@ -317,10 +317,8 @@ function applyLayoutCSS() {
   document.querySelectorAll('#lowerTabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.t === L.tab));
   $('trendThrWrap').classList.toggle('hidden', L.tab !== 'trend'); $('trendThr').value = L.trend;
   document.body.classList.toggle('view-rt', isRt());
-  // the title-line link leads to the other view
-  const vl = $('viewLink'), other = isRt() ? 'cases' : 'rt';
-  vl.setAttribute('data-i18n', isRt() ? 'view.seeCases' : 'view.seeRt'); vl.textContent = t(vl.getAttribute('data-i18n'));
-  vl.dataset.v = other; vl.setAttribute('href', `?view=${other}`);
+  // the view menu in the header sentence "Projections of [Cases|Rt] from …"
+  $('viewSel').value = S.view; sizeViewSel();
   const tag = document.querySelector('.tagline'); tag.setAttribute('data-i18n', isRt() ? 'hdr.subtitleRt' : 'hdr.subtitle'); tag.textContent = t(tag.getAttribute('data-i18n'));
   $('vsplit').setAttribute('aria-valuenow', Math.round(L.col * 100));
   $('hsplit').setAttribute('aria-valuenow', Math.round((L.row == null ? rowFraction() : L.row) * 100));
@@ -508,7 +506,7 @@ function setLang(lang, store) {
   LANG = I18N[lang] ? lang : 'en';
   if (store) { try { localStorage.setItem(LANG_KEY, LANG); } catch (e) { /* fine */ } }
   setToggle('langToggle', 'lang', LANG);
-  applyStatic();
+  applyStatic(); sizeViewSel();
   renderPreviewStatus();
   if (S.manifest) buildHeader();
   setBasemap(LANG);
@@ -550,7 +548,7 @@ async function init() {
   if (S.rtMapPref && !known(S.rtMapPref)) S.rtMapPref = null;
   // the Rt view is offered once some round has Rt estimates
   const anyRt = manifest.rounds.some(r => r.rt);
-  $('viewLink').classList.toggle('hidden', !anyRt);
+  $('viewSel').classList.toggle('hidden', !anyRt); $('viewFixed').classList.toggle('hidden', anyRt);   // no Rt anywhere: plain "Cases"
   if (!anyRt && isRt()) { S.view = 'cases'; applyLayoutCSS(); }
   S.ensembleId = manifest.ensemble_model_id && models[manifest.ensemble_model_id] ? manifest.ensemble_model_id : null;
   S.ensembleSource = S.ensembleId ? (manifest.ensemble_source || 'hub') : null;
@@ -614,7 +612,7 @@ function afterRound() {
     { const gap = w => Math.abs(Date.parse(w) - Date.parse(S.rtWeek)); S.rtWeek = mws.reduce((b, w) => gap(w) < gap(b) ? w : b); }
   buildMapWeekSel();
   const ri = S.manifest.rounds.find(r => r.reference_date === S.roundRef);
-  $('roundInfo').textContent = ri ? t('hdr.roundInfo', { d: fmtDate(ri.as_of) }) : '';
+  $('roundInfo').textContent = ri ? t('hdr.roundInfo', { d: fmtDate(ri.as_of) }).replace(/\.\.$/, '.') : '';   // FR dates end in "nov."
   $('roundSel').value = S.roundRef || ''; refreshStepper('roundSel');
   buildDrawer();
   sync();
@@ -688,7 +686,7 @@ function wire() {
   $('hzSel').addEventListener('change', e => { S.location = e.target.value || locProvince(S.location) || NATIONAL; onLocationChange(); });
   document.querySelectorAll('#layerToggle button').forEach(b => b.addEventListener('click', () => setLayer(b.dataset.l, b.dataset.l === 'hz' ? locProvince(S.location) : null)));
   $('mapWeekSel').addEventListener('change', e => (isRt() ? setRtWeek : setMapWeek)(e.target.value));
-  $('viewLink').addEventListener('click', e => { e.preventDefault(); setView(e.currentTarget.dataset.v); });
+  $('viewSel').addEventListener('change', e => setView(e.target.value));
   document.querySelectorAll('#rtMetricToggle button').forEach(b => b.addEventListener('click', () => { S.rtMetric = b.dataset.r; setToggle('rtMetricToggle', 'r', S.rtMetric); drawMap(); }));
   document.querySelectorAll('#metricToggle button').forEach(b => b.addEventListener('click', () => { S.mapMetric = b.dataset.m; setToggle('metricToggle', 'm', S.mapMetric);
     // P(increase) exists for weeks 0 to +3 only: from another week, go to week 0 (or the first week after it)
@@ -767,6 +765,13 @@ function drawLower() {
 function drawLeft() { if (isRt()) { drawRtTime(); drawRtLoc(); } else { drawTS(); drawLower(); } }
 function sync() { drawRibbon(); drawLeft(); drawMap(); }   // ribbon first: the charts measure after it
 /** switch between the cases and Rt views (same round and location) */
+/** the view menu is as wide as the chosen option (a select is otherwise as wide as its longest one) */
+function sizeViewSel() {
+  const sel = $('viewSel'), cs = getComputedStyle(sel), opt = sel.options[sel.selectedIndex];
+  if (!opt) return;
+  _mctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  sel.style.width = `${Math.ceil(_mctx.measureText(opt.textContent).width) + 20}px`;   // + padding and caret
+}
 function setView(v) {
   if (!VIEWS.includes(v) || v === S.view) return;
   S.view = v; hideTip();

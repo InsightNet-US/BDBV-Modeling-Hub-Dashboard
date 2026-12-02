@@ -31,12 +31,13 @@ Try it: the French interface is on the live dashboard, add `?lang=fr` to the add
 |---|---|---|---|
 | after the title "BDBV Modeling Hub" | · nowcasts & forecasts of weekly confirmed cases | · estimations en temps réel et prévisions des cas confirmés hebdomadaires | · estimations en temps réel et prévisions des cas confirmés hebdomadaires |
 |  | · estimates of the effective reproduction number (Rt) | · estimations du nombre de reproduction effectif (Rt) | · estimations du nombre de reproduction effectif (Rt) |
-|  | Projections from | Projections au | Projections au |
+| start of the header sentence "Projections of [Cases\|Rt] from [round], data as of …" | Projections of | Projections de | Projections de |
+| in that sentence, before the round selector | from | au | au |
 |  | Earlier round | Cycle de projection précédent | Cycle de projection précédent |
 |  | Later round | Cycle de projection suivant | Cycle de projection suivant |
 | hover text of the round selector | Submission round: the week projections were made (reference date = Saturday ending that week). Click to pick, or step with the arrows. | Cycle de projection : la semaine où les projections ont été faites (date de référence = samedi clôturant cette semaine). Cliquez pour choisir, ou utilisez les flèches. | Cycle de projection : la semaine où les projections ont été faites (date de référence = samedi clôturant cette semaine). Cliquez pour choisir, ou utilisez les flèches. |
 | round selector when no round has a submission | no rounds yet | aucun cycle de projection pour l’instant | aucun cycle de projection pour l’instant |
-| next to the round selector | data as of {d} | données au {d} | données au 24 oct. |
+| end of the header sentence, after the round selector | , data as of {d}. | , données au {d}. | , données au 24 oct.. |
 |  | Location | Zone géographique | Zone géographique |
 |  | Country or province | Pays ou province | Pays ou province |
 |  | Health zone within the selected province | Zone de santé de la province sélectionnée | Zone de santé de la province sélectionnée |
@@ -47,8 +48,9 @@ Try it: the French interface is on the live dashboard, add `?lang=fr` to the add
 
 | Where | English | French | Example (French) |
 |---|---|---|---|
-|  | See Rt | Voir Rt | Voir Rt |
-|  | See Cases | Voir les cas | Voir les cas |
+| view menu in the header sentence (also shown as plain text when no round has Rt) | Cases | cas | cas |
+| view menu in the header sentence | Rt | Rt | Rt |
+| hover text of the view menu | What the dashboard shows: case nowcasts and forecasts, or estimates of the effective reproduction number | Ce que montre le tableau de bord : estimations en temps réel et prévisions des cas, ou estimations du nombre de reproduction effectif | Ce que montre le tableau de bord : estimations en temps réel et prévisions des cas, ou estimations du nombre de reproduction effectif |
 
 ## Header / panel labels
 

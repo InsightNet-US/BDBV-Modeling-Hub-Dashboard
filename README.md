@@ -133,7 +133,7 @@ the git history up to commit `24d9cd5`.
 
 ## Rt view
 
-A **See Rt** link on the title line (shown once some round has Rt; **See Cases** leads back) swaps the panels for estimates of the
+The header sentence **Projections of [Cases | Rt] from [round], data as of …** has a view menu (offered once some round has Rt); **Rt** swaps the panels for estimates of the
 effective reproduction number, the hub's optional `wk R_t` target (quantiles per location and week; the
 pipeline keeps the 2.5, 25, 50, 75 and 97.5% values and P(Rt > 1)). Round and location are shared with the
 cases view; everything else is the Rt view's own:

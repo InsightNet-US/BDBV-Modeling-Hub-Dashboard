@@ -22,12 +22,14 @@
 <header>
   <div class="titlebar">
     <h1>BDBV Modeling Hub <span class="tagline" data-i18n="hdr.subtitle">· nowcasts &amp; forecasts of weekly confirmed cases</span></h1>
-    <a href="?view=rt" class="viewlink hidden" id="viewLink" data-i18n="view.seeRt">See Rt</a>
     <span class="badge hidden" id="previewBadge" title="Features under development, built from the same hub snapshot as the live dashboard" data-i18n="badge.preview" data-i18n-title="badge.previewTitle">Preview</span>
   </div>
   <div class="toolbar">
-  <div class="ctrl">
-    <label for="roundSel" data-i18n="hdr.projFrom">Projections from</label>
+  <div class="ctrl proj">
+    <label for="viewSel" data-i18n="hdr.projOf">Projections of</label>
+    <select id="viewSel" class="stepsel" title="What the dashboard shows: case nowcasts and forecasts, or estimates of the effective reproduction number" data-i18n-title="view.title"><option value="cases" data-i18n="view.cases">Cases</option><option value="rt" data-i18n="view.rt">Rt</option></select>
+    <span class="viewfixed hidden" id="viewFixed" data-i18n="view.cases">Cases</span>
+    <label for="roundSel" data-i18n="hdr.from">from</label>
     <span class="stepper" id="roundSelStep"><button type="button" class="step" data-dir="-1" aria-label="Earlier round" title="Earlier round" data-i18n-aria="hdr.earlierRound" data-i18n-title="hdr.earlierRound"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 5 8 12 15 19"/></svg></button><select id="roundSel" class="stepsel" title="Submission round: the week projections were made (reference date = Saturday ending that week). Click to pick, or step with the arrows." data-i18n-title="hdr.roundTitle"></select><button type="button" class="step" data-dir="1" aria-label="Later round" title="Later round" data-i18n-aria="hdr.laterRound" data-i18n-title="hdr.laterRound"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 5 16 12 9 19"/></svg></button></span>
     <span class="sub" id="roundInfo"></span>
   </div>
