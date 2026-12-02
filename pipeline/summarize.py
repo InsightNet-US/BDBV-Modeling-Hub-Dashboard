@@ -304,3 +304,104 @@ def validate_submission(df: pd.DataFrame, reference_date: str, model_id: str,
         if g.duplicated(["output_type_id", "target_end_date"]).any():
             problems.append(f"{loc}: duplicate (sample, target_end_date) rows")
     return problems
+
+
+# ---------------------------------------------------------------- effective reproduction number
+def rt_quantiles(levels, values, at=config.RT_LEVELS) -> list[float]:
+    """Values at the levels `at`, by linear interpolation of the submitted quantile function (exact when
+    the level is submitted; clamped to the outermost submitted values beyond them)."""
+    return [float(np.interp(a, levels, values)) for a in at]
+
+
+def rt_p_above(levels, values, x: float = 1.0) -> float:
+    """P(R_t > x) from a quantile function: 1 - F(x), F linear between neighbouring levels. Ties at exactly
+    x take the midpoint of the tied levels; beyond the submitted tails P is clamped to 1 - max level and
+    1 - min level (the front end shows those as ">99%" / "<1%")."""
+    lv, vs = np.asarray(levels, float), np.asarray(values, float)
+    if x < vs[0]:
+        return float(1 - lv[0])
+    if x > vs[-1]:
+        return float(1 - lv[-1])
+    eq = lv[vs == x]
+    if eq.size:
+        return float(1 - (eq.min() + eq.max()) / 2)
+    i = int(np.searchsorted(vs, x))        # vs[i-1] < x < vs[i]
+    f = lv[i - 1] + (lv[i] - lv[i - 1]) * (x - vs[i - 1]) / (vs[i] - vs[i - 1])
+    return float(1 - f)
+
+
+def rt_quantile_functions(df: pd.DataFrame, allowed_locations: set[str] | None = None, warn=print,
+                          name: str = "") -> dict:
+    """{location: {target end date: (levels, values)}} from one file's `wk R_t` quantile rows
+    (hub_io.read_rt_submission), sorted by level. Bad rows are dropped with a WARN, so the output never holds
+    NaN; values that decrease with the level are sorted."""
+    df = df.copy()
+    bad = df["value"].isna() | (df["value"] < 0) | df["level"].isna() | (df["level"] <= 0) | (df["level"] >= 1)
+    if bad.any():
+        warn(f"WARN {name}: {int(bad.sum())} R_t row(s) with a missing or invalid value/level dropped")
+        df = df[~bad]
+    if allowed_locations is not None:
+        out_loc = ~df["location"].isin(allowed_locations)
+        if out_loc.any():
+            warn(f"WARN {name}: R_t locations not in tasks.json dropped: {sorted(df.loc[out_loc, 'location'].unique())}")
+            df = df[~out_loc]
+    dup = df.duplicated(["location", "target_end_date", "level"])
+    if dup.any():
+        warn(f"WARN {name}: {int(dup.sum())} duplicate R_t (location, date, level) row(s); kept the first")
+        df = df[~dup]
+    out: dict = {}
+    for loc, g in df.groupby("location"):
+        for w, gw in g.groupby("target_end_date"):
+            gw = gw.sort_values("level")
+            lv, vs = gw["level"].to_numpy(float), gw["value"].to_numpy(float)
+            if np.any(np.diff(vs) < 0):
+                warn(f"WARN {name}: {loc} {w}: R_t quantiles not increasing; sorted")
+                vs = np.sort(vs)
+            out.setdefault(loc, {})[w] = (lv, vs)
+    return out
+
+
+def rt_summarize(qf: dict) -> dict:
+    """{location: {"dates": [target end dates], "q": [[RT_LEVELS values] per date], "p_gt1": [...]}} from
+    quantile functions (rt_quantile_functions)."""
+    out: dict = {}
+    for loc in sorted(qf):
+        dates = sorted(qf[loc])
+        out[loc] = {"dates": dates,
+                    "q": [[round(v, 3) for v in rt_quantiles(*qf[loc][w])] for w in dates],
+                    "p_gt1": [round(rt_p_above(*qf[loc][w]), 3) for w in dates]}
+    return out
+
+
+def rt_summary(df: pd.DataFrame, allowed_locations: set[str] | None = None, warn=print,
+               name: str = "") -> dict:
+    """rt_summarize(rt_quantile_functions(...)): one file's R_t summary per location."""
+    return rt_summarize(rt_quantile_functions(df, allowed_locations, warn, name))
+
+
+def rt_ensemble(qfs: dict[str, dict], min_models: int = config.ENSEMBLE_MIN_MODELS) -> dict:
+    """Quantile-average R_t ensemble: qfs is model_id -> rt_quantile_functions output. For every (location,
+    date) at least `min_models` models gave, the members' values are averaged level by level on the levels
+    all of them share (no member is extrapolated), and the averaged quantile function is summarised as in
+    rt_summarize (so P(R_t > 1) comes from the averaged quantiles). Returns {location: {"dates", "q", "p_gt1",
+    "n"}} with n = members per date; locations and dates below the minimum are left out."""
+    by: dict[str, dict[str, list]] = {}
+    for mid in sorted(qfs):
+        for loc, ws in qfs[mid].items():
+            for w, f in ws.items():
+                by.setdefault(loc, {}).setdefault(w, []).append(f)
+    ens_qf, counts = {}, {}
+    for loc, ws in by.items():
+        for w, fs in ws.items():
+            if len(fs) < min_models:
+                continue
+            shared = sorted(set.intersection(*(set(lv.tolist()) for lv, _ in fs)))
+            if len(shared) < 2:
+                continue
+            vals = np.mean([[vs[np.searchsorted(lv, l)] for l in shared] for lv, vs in fs], axis=0)
+            ens_qf.setdefault(loc, {})[w] = (np.asarray(shared, float), np.sort(vals))
+            counts.setdefault(loc, {})[w] = len(fs)
+    out = rt_summarize(ens_qf)
+    for loc, e in out.items():
+        e["n"] = [counts[loc][w] for w in e["dates"]]
+    return out

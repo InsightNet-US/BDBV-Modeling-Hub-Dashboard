@@ -131,13 +131,51 @@ increase over weeks 0 to +3, in a tab beside the cumulative panel. Synthetic ("m
 on 2026-11-05 once real submissions had been flowing for weeks; the generator (`pipeline/mock.py`) is in
 the git history up to commit `24d9cd5`.
 
+## Rt view
+
+The header sentence **Projections of [Cases | Rt] from [round], based on data as of …** has a view menu (offered once some round has Rt); **Rt** swaps the panels for estimates of the
+effective reproduction number, the hub's optional `wk R_t` target (quantiles per location and week; the
+pipeline keeps the 2.5, 25, 50, 75 and 97.5% values and P(Rt > 1)). Round and location are shared with the
+cases view; everything else is the Rt view's own:
+- **Models**: only the models that sent Rt this round (including teams that sent only Rt, which the cases
+  view does not list) and the Rt ensemble, with their own ticks and map model in the Models menu and ribbon
+  (a model without Rt for the location is struck through). On a new round only the ensemble is ticked and
+  mapped (every Rt model when the round has no ensemble).
+- **Rt ensemble**: computed by the pipeline (`build.attach_rt_ensemble`, `summarize.rt_ensemble`) as an
+  equal-weight quantile average: for each location and week at least `ENSEMBLE_MIN_MODELS` (2) models gave
+  Rt, their values are averaged level by level on the quantile levels they all share, and P(Rt > 1) is read
+  from the averaged quantiles (not the mean of the models' probabilities). It is stored under the dashboard
+  ensemble id (`rt` beside the case pool, members in `rt_members`; manifest `rt_ensemble_model_id` /
+  `rt_ensemble_source`). A hub ensemble that sends Rt is used instead, following `ENSEMBLE_SOURCE`. Where the
+  ensemble has no estimate, the chart names the models that do.
+- **Rt over time** (upper left): each ticked model's estimates for the selected location at every week it
+  gave (week 0 and, for some teams, earlier weeks): a box plot per week (thin 95% bar, 50% box, median dot),
+  the models side by side; a dark line at Rt = 1, the area above tinted magenta
+  (growing) and below green (declining), the ends of the median Rt map scale; very wide upper intervals are cut with an arrow. Under it, on the
+  same time axis, an epidemic curve of the location's reported cases (bars as in the weekly cases chart), and
+  the same time-window strip as the cases view: the window is shared by both views. The tooltip gives each
+  model's median, intervals and P(Rt > 1) and the week's reported count. Clicking a week with Rt maps it;
+  clicking a box plot or legend chip puts that model on the map. When there is nothing to show (no Rt this
+  round, none for the location, or none inside the window), a note replaces the estimates and the curve
+  stays.
+- **Rt by location** (lower left): the map model's estimates for the mapped week, the country and provinces
+  (or, on the health-zone layer, the selected province and its zones) sorted by median, with median and
+  P(Rt > 1) at the right; clicking a row selects that location.
+- **Map**: the map model's median Rt (log scale diverging at 1, from ≤0.5 green through a pale cream at 1 to
+  ≥2 magenta, ColorBrewer PiYG) or P(Rt > 1) (diverging at 50%: navy at 0% through cream to dark gold at 100%,
+  50% marked on the legend), for the week chosen in the map's week menu (the round's Rt weeks). Each outcome has its own colour
+  scale: the Rt scales are not shared with the case maps or the trend tab.
+
+The view and the Rt ticks are remembered per browser and in copied links (`?view=rt`,
+`?rtmodels=TEAM-model,…` or `none`, `?rtmapmodel=`).
+
 ## Panel layout
 
 Drag the gutter between the charts and the map, or between the two charts, to resize the panels
 (double-click a gutter, or press Home/End on it, to reset that axis; arrow keys nudge it). Each panel
 header has a × that hides it; the **Panels** menu in the toolbar lists the three
 panels, resets the layout and copies a link that reproduces it (`?panels=weekly,cum,map` lists the panels
-to show, `none` hides all, `cum` being the lower-left Trend / cumulative panel; `?split=0.55` or
+to show, `none` hides all, `cum` being the lower-left Trend / cumulative panel (Rt by location in the Rt view); `?split=0.55` or
 `?split=0.55,0.7` sets the column share and the weekly chart's share of the column; `?tab=trend` or
 `?tab=cum` picks the lower-left tab, which is remembered with the layout and set back to Trend by Reset
 layout; `?trend=p10` (percent) or `?trend=c5` (cases) the Trend threshold, back to ±10% on Reset; `?models=ensemble,TEAM-model` (or `none`) gives the ticked models, `ensemble` standing for the
@@ -295,8 +333,8 @@ from DSNIS via HDX (2022) and the provinces from geoBoundaries; those shapes dif
 ## Design
 
 Follows the motifs of the Insight Net interface prototype (light theme, reported/nowcast/forecast bar
-grammar, boxplot cumulative panel, choropleth showing one of the ticked models). Team colours use one ColorBrewer
-Paired pair per team, as in the hub's own plotting scripts; blue is reserved for reported data and the
+grammar, boxplot cumulative panel, choropleth showing one of the ticked models). Team colours use one distinct
+hue per team (14 hues, taken in the order teams first submitted; shades of it for a team's models); blue is reserved for reported data and the
 ensemble (hub or dashboard).
 
 ## Partners

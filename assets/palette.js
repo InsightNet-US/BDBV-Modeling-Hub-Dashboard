@@ -1,21 +1,33 @@
-/* Team colours. One ColorBrewer "Paired" light/dark pair per team (as in the hub's src/*.R plots);
-   models of the same team get shades within the pair. Blue is reserved for observed data and the
-   ensemble (hub or dashboard), so teams start at red. */
-const PAIRED = [
-  ['#fb9a99', '#e31a1c'],  // red
-  ['#b2df8a', '#33a02c'],  // green
-  ['#fdbf6f', '#ff7f00'],  // orange
-  ['#cab2d6', '#6a3d9a'],  // purple
-  ['#ffd92f', '#b15928'],  // yellow/brown
-  ['#a6cee3', '#1f78b4'],  // blue (last resort)
+/* Team colours. One distinct hue per team, most distinct hues first; teams take them in the order they first
+   submitted (then by name), so a model keeps its colour across rounds and a new team does not shift the others.
+   Models of the same team get darker / lighter shades of the hue. Blue is reserved for observed data and the
+   ensemble (hub or dashboard) and teal is the Rt / trend "declining" colour, so no team hue is either. */
+const TEAM_HUES = [
+  '#e31a1c',  // red
+  '#33a02c',  // green
+  '#ff7f00',  // orange
+  '#6a3d9a',  // purple
+  '#e7298a',  // magenta
+  '#8c510a',  // brown
+  '#555555',  // grey
+  '#b8a000',  // mustard
+  '#f781bf',  // pink
+  '#6b8e23',  // olive
+  '#800026',  // maroon
+  '#b294c7',  // lavender
+  '#c49a6c',  // tan
+  '#1a1a1a',  // black
 ];
 function hexToRgb(h) { return [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); }
 function mix(a, b, t) {
   const A = hexToRgb(a), B = hexToRgb(b);
   return 'rgb(' + A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(',') + ')';
 }
-/** models: {id: meta}. Returns {id: cssColor}. Ensemble ids (one or a list) are coloured var(--median). */
-function assignColors(models, ensembleId) {
+/* t < 0 darkens towards black, t > 0 lightens towards white */
+function shade(h, t) { return t < 0 ? mix(h, '#000000', -t) : mix(h, '#ffffff', t); }
+/** models: {id: meta}; firstSeen: {id: first round date}. Returns {id: cssColor}. Ensemble ids (one or a list)
+    are coloured var(--median). */
+function assignColors(models, ensembleId, firstSeen = {}) {
   const ens = new Set([].concat(ensembleId || []).filter(Boolean));
   const teams = {};
   Object.keys(models).sort().forEach(id => {
@@ -25,9 +37,10 @@ function assignColors(models, ensembleId) {
   });
   const out = {};
   ens.forEach(id => { out[id] = 'var(--median)'; });
-  Object.keys(teams).sort().forEach((t, i) => {
-    const pair = PAIRED[i % PAIRED.length], ids = teams[t];
-    ids.forEach((id, k) => { out[id] = ids.length === 1 ? pair[1] : mix(pair[0], pair[1], 0.35 + 0.65 * k / (ids.length - 1)); });
+  const first = t => teams[t].map(id => firstSeen[id] || '9999').sort()[0];
+  Object.keys(teams).sort((a, b) => first(a).localeCompare(first(b)) || a.localeCompare(b, 'en', { sensitivity: 'base' })).forEach((t, i) => {
+    const hue = TEAM_HUES[i % TEAM_HUES.length], ids = teams[t];
+    ids.forEach((id, k) => { out[id] = ids.length === 1 ? hue : shade(hue, -0.3 + 0.75 * k / (ids.length - 1)); });
   });
   return out;
 }
@@ -59,3 +72,19 @@ function colorFor(p) {
   const x = p * (N_STOPS.length - 1), i = Math.min(N_STOPS.length - 2, Math.floor(x));
   return mix(N_STOPS[i], N_STOPS[i + 1], x - i);
 }
+
+/* Rt outcomes have scales of their own (no scale is shared across outcomes).
+   Median Rt: ColorBrewer PiYG on a log2 scale diverging at 1, green (declining) from RT_MAP_MIN through a pale
+   cream at 1 (not white, so it does not read as the grey 'no output' fill) to magenta (growing) at RT_MAP_MAX;
+   the legend bar marks Rt = 1. The Rt charts' declining / growing tints
+   (rt.js RT_DOWN / RT_UP) are this scale's ends. */
+const RT_MAP_MIN = 0.5, RT_MAP_MAX = 2;
+const RT_STOPS = ['#276419', '#4d9221', '#7fbc41', '#b8e186', '#e3efb4', '#fbefbe', '#f9d3df', '#f1b6da', '#de77ae', '#c51b7d', '#8e0152'];
+const RT_GRADIENT = `linear-gradient(90deg,transparent calc(50% - 1px),#1b2430 calc(50% - 1px) calc(50% + 1px),transparent calc(50% + 1px)),linear-gradient(90deg,${RT_STOPS.join(',')})`;
+const ramp = (stops, x) => { x = Math.max(0, Math.min(1, x)) * (stops.length - 1); const i = Math.min(stops.length - 2, Math.floor(x)); return mix(stops[i], stops[i + 1], x - i); };
+function colorForRt(r) { return ramp(RT_STOPS, (Math.log2(Math.min(RT_MAP_MAX, Math.max(RT_MAP_MIN, r))) + 1) / 2); }
+/* P(Rt > 1): diverging at 50%, blue below (deep navy at 0%: Rt very likely below 1) through a pale cream at even
+   odds to gold and dark ochre above (100%); the legend bar marks 50% */
+const RTP_STOPS = ['#08306b', '#2171b5', '#4f9fd8', '#9ccbee', '#fbf0c8', '#f6d77a', '#e0ac2b', '#b07d0c', '#6f4e00'];
+const RTP_GRADIENT = `linear-gradient(90deg,transparent calc(50% - 1px),#1b2430 calc(50% - 1px) calc(50% + 1px),transparent calc(50% + 1px)),linear-gradient(90deg,${RTP_STOPS.join(',')})`;
+function colorForRtP(p) { return ramp(RTP_STOPS, p); }

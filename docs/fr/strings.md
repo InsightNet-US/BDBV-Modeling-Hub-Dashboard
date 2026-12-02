@@ -30,17 +30,27 @@ Try it: the French interface is on the live dashboard, add `?lang=fr` to the add
 | Where | English | French | Example (French) |
 |---|---|---|---|
 | after the title "BDBV Modeling Hub" | · nowcasts & forecasts of weekly confirmed cases | · estimations en temps réel et prévisions des cas confirmés hebdomadaires | · estimations en temps réel et prévisions des cas confirmés hebdomadaires |
-|  | Projections from | Projections au | Projections au |
+|  | · estimates of the effective reproduction number (Rt) | · estimations du nombre de reproduction effectif (Rt) | · estimations du nombre de reproduction effectif (Rt) |
+| start of the header sentence "Projections of [Cases\|Rt] from [round], data as of …" | Projections of | Projections | Projections |
+| in that sentence, before the round selector | from | au | au |
 |  | Earlier round | Cycle de projection précédent | Cycle de projection précédent |
 |  | Later round | Cycle de projection suivant | Cycle de projection suivant |
 | hover text of the round selector | Submission round: the week projections were made (reference date = Saturday ending that week). Click to pick, or step with the arrows. | Cycle de projection : la semaine où les projections ont été faites (date de référence = samedi clôturant cette semaine). Cliquez pour choisir, ou utilisez les flèches. | Cycle de projection : la semaine où les projections ont été faites (date de référence = samedi clôturant cette semaine). Cliquez pour choisir, ou utilisez les flèches. |
 | round selector when no round has a submission | no rounds yet | aucun cycle de projection pour l’instant | aucun cycle de projection pour l’instant |
-| next to the round selector | data as of {d} | données au {d} | données au 24 oct. |
+| end of the header sentence, after the round selector | , based on data as of {d}. | , d’après les données au {d}. | , d’après les données au 24 oct.. |
 |  | Location | Zone géographique | Zone géographique |
 |  | Country or province | Pays ou province | Pays ou province |
 |  | Health zone within the selected province | Zone de santé de la province sélectionnée | Zone de santé de la province sélectionnée |
 | last item of the Models menu, opens the model descriptions | About the models… | À propos des modèles… | À propos des modèles… |
 | hover text of the EN/FR switch | Language | Langue | Langue |
+
+## View switch (header)
+
+| Where | English | French | Example (French) |
+|---|---|---|---|
+| view menu in the header sentence (also shown as plain text when no round has Rt) | Cases | des cas | des cas |
+| view menu in the header sentence | Rt | de Rt | de Rt |
+| hover text of the view menu | What the dashboard shows: case nowcasts and forecasts, or estimates of the effective reproduction number | Ce que montre le tableau de bord : estimations en temps réel et prévisions des cas, ou estimations du nombre de reproduction effectif | Ce que montre le tableau de bord : estimations en temps réel et prévisions des cas, ou estimations du nombre de reproduction effectif |
 
 ## Header / panel labels
 
@@ -50,6 +60,7 @@ Try it: the French interface is on the live dashboard, add `?lang=fr` to the add
 | label before the map model selector | Model | Modèle | Modèle |
 | note in the panels and the map subtitle when no model is ticked | No model ticked: choose in Models | Aucun modèle coché : choisir dans Modèles | Aucun modèle coché : choisir dans Modèles |
 | the same note when the ticked models are not in the round shown | None of the ticked models submitted this round: choose in Models | Aucun des modèles cochés n’a soumis pour ce cycle : choisir dans Modèles | Aucun des modèles cochés n’a soumis pour ce cycle : choisir dans Modèles |
+| joins the upper-left panel title and the selected location, e.g. "Weekly confirmed cases for Haut Uele" | for | pour | pour |
 
 ## Preview marks (preview copy)
 
@@ -104,7 +115,10 @@ Try it: the French interface is on the live dashboard, add `?lang=fr` to the add
 |---|---|---|---|
 | top of the Models menu | Weekly chart always shows the ensemble median | Le graphique hebdomadaire affiche toujours la médiane de l’ensemble multimodèle | Le graphique hebdomadaire affiche toujours la médiane de l’ensemble multimodèle |
 | continues that hint line (ensemble size) | pools {n} models for {loc} | regroupe {n} modèles pour {loc} | regroupe 3 modèles pour Ituri |
+| hint at the top of the Models menu in the Rt view | Ensemble: average of the models’ Rt quantiles where at least {n} models gave Rt | Ensemble : moyenne des quantiles de Rt des modèles là où au moins {n} modèles ont fourni Rt | Ensemble : moyenne des quantiles de Rt des modèles là où au moins 3 modèles ont fourni Rt |
 | hover text of a greyed-out model | No submission for {loc} | Pas de soumission pour {loc} | Pas de soumission pour Ituri |
+|  | No Rt for {loc} | Pas de Rt pour {loc} | Pas de Rt pour Ituri |
+|  | No model sent Rt for this round | Aucun modèle n’a envoyé de Rt pour ce cycle | Aucun modèle n’a envoyé de Rt pour ce cycle |
 | Models menu when the round has no submission | No submissions in this round | Aucune soumission dans ce cycle de projection | Aucune soumission dans ce cycle de projection |
 | Models menu button *(one)* | Ensemble + {n} model | Ensemble + {n} modèle | Ensemble + 1 modèle |
 | Models menu button *(other)* | Ensemble + {n} models | Ensemble + {n} modèles | Ensemble + 3 modèles |
@@ -142,6 +156,7 @@ Try it: the French interface is on the live dashboard, add `?lang=fr` to the add
 | Where | English | French | Example (French) |
 |---|---|---|---|
 | start of the hover text of a ticked model in the Models ribbon with no output for the location | No output for {loc}. | Pas de résultats pour {loc}. | Pas de résultats pour Ituri. |
+|  | No Rt for {loc}. | Pas de Rt pour {loc}. | Pas de Rt pour Ituri. |
 | hover text of a greyed (unticked) model in the Models ribbon | Not ticked. Click to tick this model; double-click to tick it and show it on the map (keys: Space ticks, Enter maps) | Non coché. Cliquer pour cocher ce modèle ; double-cliquer pour le cocher et l’afficher sur la carte (touches : Espace coche, Entrée affiche sur la carte) | Non coché. Cliquer pour cocher ce modèle ; double-cliquer pour le cocher et l’afficher sur la carte (touches : Espace coche, Entrée affiche sur la carte) |
 | hover text of a ticked model in the Models ribbon | Ticked. Click to untick this model; double-click to show it on the map (keys: Space unticks, Enter maps) | Coché. Cliquer pour décocher ce modèle ; double-cliquer pour l’afficher sur la carte (touches : Espace décoche, Entrée affiche sur la carte) | Coché. Cliquer pour décocher ce modèle ; double-cliquer pour l’afficher sur la carte (touches : Espace décoche, Entrée affiche sur la carte) |
 | hover text of the model shown on the map, in the Models ribbon | Ticked and shown on the map. Click to untick this model (keys: Space) | Coché et affiché sur la carte. Cliquer pour décocher ce modèle (touche : Espace) | Coché et affiché sur la carte. Cliquer pour décocher ce modèle (touche : Espace) |
@@ -223,6 +238,43 @@ Try it: the French interface is on the live dashboard, add `?lang=fr` to the add
 | tooltip of a forecast box | {name}: cumulative confirmed through week +{n} ({d}) | {name} : cas confirmés cumulés jusqu’à la semaine +{n} ({d}) | Carte : cas confirmés cumulés jusqu’à la semaine +3 (24 oct.) |
 | italic note | not submitted | non soumis | non soumis |
 
+## Rt view: Rt over time
+
+| Where | English | French | Example (French) |
+|---|---|---|---|
+|  | Rt = 1 | Rt = 1 | Rt = 1 |
+|  | Effective reproduction number (Rt) | Nombre de reproduction effectif (Rt) | Nombre de reproduction effectif (Rt) |
+|  | Growing (Rt > 1) | En croissance (Rt > 1) | En croissance (Rt > 1) |
+|  | Declining (Rt < 1) | En décroissance (Rt < 1) | En décroissance (Rt < 1) |
+|  | 50% interval | Intervalle à 50 % | Intervalle à 50 % |
+|  | 95% interval | Intervalle à 95 % | Intervalle à 95 % |
+|  | Week ending {d} | Semaine se terminant le {d} | Semaine se terminant le 24 oct. |
+|  | 50%: {r50} · 95%: {r95} | 50 % : {r50} · 95 % : {r95} | 50 % : 286–433 · 95 % : 150–720 |
+|  | P(Rt > 1) {p} | P(Rt > 1) {p} | P(Rt > 1) 57␣% |
+|  | No Rt estimates in this round. | Aucune estimation de Rt pour ce cycle. | Aucune estimation de Rt pour ce cycle. |
+|  | No Rt estimates for {loc} from the ticked models. | Aucune estimation de Rt pour {loc} parmi les modèles cochés. | Aucune estimation de Rt pour Ituri parmi les modèles cochés. |
+|  | No Rt here from: {list} | Pas de Rt ici pour : {list} | Pas de Rt ici pour : OHTJHU-BM, CEPH-Rtrend_BDBV |
+| after the ensemble name in the Rt chart tooltip *(one)* | (average of {n} model) | (moyenne de {n} modèle) | (moyenne de 1 modèle) |
+| after the ensemble name in the Rt chart tooltip *(other)* | (average of {n} models) | (moyenne de {n} modèles) | (moyenne de 3 modèles) |
+| label of the epidemic curve under the Rt chart | Reported cases | Cas signalés | Cas signalés |
+| Rt chart note when the time window holds none of the Rt weeks | Rt estimates are for {d}: widen the time window below to see them. | Les estimations de Rt portent sur {d} : élargissez la fenêtre de temps ci-dessous pour les voir. | Les estimations de Rt portent sur 24 oct. : élargissez la fenêtre de temps ci-dessous pour les voir. |
+| Rt chart note when the ticked ensemble has no estimate for the location | No ensemble Rt for {loc}: it needs at least {n} models. Rt here from: {list}. Tick them in Models to see them. | Pas de Rt d’ensemble pour {loc} : il faut au moins {n} modèles. Rt ici pour : {list}. Cochez-les dans Modèles pour les afficher. | Pas de Rt d’ensemble pour Ituri : il faut au moins 3 modèles. Rt ici pour : OHTJHU-BM, CEPH-Rtrend_BDBV. Cochez-les dans Modèles pour les afficher. |
+
+## Rt view: Rt by location
+
+| Where | English | French | Example (French) |
+|---|---|---|---|
+|  | Rt by location | Rt par zone géographique | Rt par zone géographique |
+|  | {name} · week ending {d} ({rel}) | {name} · semaine se terminant le {d} ({rel}) | Carte · semaine se terminant le 24 oct. (−2 sem.) |
+|  | median · P(Rt > 1) | médiane · P(Rt > 1) | médiane · P(Rt > 1) |
+|  | No Rt from {name} for this week at this level. | Pas de Rt de {name} pour cette semaine à ce niveau. | Pas de Rt de Carte pour cette semaine à ce niveau. |
+|  *(one)* | {n} province without Rt | {n} province sans Rt | 1 province sans Rt |
+|  *(other)* | {n} provinces without Rt | {n} provinces sans Rt | 3 provinces sans Rt |
+|  *(one)* | {n} health zone without Rt | {n} zone de santé sans Rt | 1 zone de santé sans Rt |
+|  *(other)* | {n} health zones without Rt | {n} zones de santé sans Rt | 3 zones de santé sans Rt |
+|  | click to select this location | cliquer pour sélectionner cette zone géographique | cliquer pour sélectionner cette zone géographique |
+|  | selected location | zone géographique sélectionnée | zone géographique sélectionnée |
+
 ## Map
 
 | Where | English | French | Example (French) |
@@ -237,6 +289,17 @@ Try it: the French interface is on the live dashboard, add `?lang=fr` to the add
 |  | Earlier week | Semaine précédente | Semaine précédente |
 |  | Later week | Semaine suivante | Semaine suivante |
 | hover text of the week selector | Week whose cases are mapped (week ending Saturday), with its offset from the projections-from date. Click to pick, or step with the arrows. | Semaine dont les cas sont cartographiés (semaine se terminant le samedi), avec son décalage par rapport à la date des projections. Cliquez pour choisir, ou utilisez les flèches. | Semaine dont les cas sont cartographiés (semaine se terminant le samedi), avec son décalage par rapport à la date des projections. Cliquez pour choisir, ou utilisez les flèches. |
+|  | Week whose Rt is mapped (week ending Saturday), with its offset from the projections-from date. Click to pick, or step with the arrows. | Semaine dont le Rt est cartographié (semaine se terminant le samedi), avec son décalage par rapport à la date des projections. Cliquez pour choisir, ou utilisez les flèches. | Semaine dont le Rt est cartographié (semaine se terminant le samedi), avec son décalage par rapport à la date des projections. Cliquez pour choisir, ou utilisez les flèches. |
+|  | Median Rt | Rt médian | Rt médian |
+|  | P(Rt > 1) | P(Rt > 1) | P(Rt > 1) |
+|  | Median Rt | Rt médian | Rt médian |
+|  | Chance that Rt > 1 | Probabilité que Rt > 1 | Probabilité que Rt > 1 |
+|  | week ending {d} ({rel}) | semaine se terminant le {d} ({rel}) | semaine se terminant le 24 oct. (−2 sem.) |
+|  | Median Rt, {wk} | Rt médian, {wk} | Rt médian, semaine se terminant le 7 nov. (prévision +1 sem.) |
+|  | P(Rt > 1) | P(Rt > 1) | P(Rt > 1) |
+|  | no Rt here this week | pas de Rt ici cette semaine | pas de Rt ici cette semaine |
+|  | no Rt for this week | pas de Rt pour cette semaine | pas de Rt pour cette semaine |
+|  | no Rt estimates in this round | aucune estimation de Rt pour ce cycle | aucune estimation de Rt pour ce cycle |
 | map model selector when the round has no model | no models | aucun modèle | aucun modèle |
 | group heading in the week selector | Nowcast weeks (ending) | Semaines d’estimation en temps réel (fin de semaine) | Semaines d’estimation en temps réel (fin de semaine) |
 | group heading in the week selector | Forecast weeks (ending) | Semaines de prévision (fin de semaine) | Semaines de prévision (fin de semaine) |
@@ -290,6 +353,8 @@ Try it: the French interface is on the live dashboard, add `?lang=fr` to the add
 | tag after the dashboard-computed ensemble in the Models drawer | computed by the dashboard | calculé par le tableau de bord | calculé par le tableau de bord |
 | method paragraph of the dashboard-computed ensemble | Equal-weight linear pool of every trajectory submitted by the models in this round (100 per model), computed by the dashboard rather than submitted to the hub. Weekly values use the models that submitted that week; cumulative totals and forecast windows are computed trajectory by trajectory and then summarised. Locations submitted by fewer than {n} models are not covered. | Regroupement linéaire à poids égaux de toutes les trajectoires soumises par les modèles de ce cycle de projection (100 par modèle), calculé par le tableau de bord et non soumis au hub. Les valeurs hebdomadaires utilisent les modèles ayant soumis la semaine ; les cumuls et les fenêtres de prévision sont calculés trajectoire par trajectoire puis résumés. Les zones géographiques soumises par moins de {n} modèles ne sont pas couvertes. | Regroupement linéaire à poids égaux de toutes les trajectoires soumises par les modèles de ce cycle de projection (100 par modèle), calculé par le tableau de bord et non soumis au hub. Les valeurs hebdomadaires utilisent les modèles ayant soumis la semaine ; les cumuls et les fenêtres de prévision sont calculés trajectoire par trajectoire puis résumés. Les zones géographiques soumises par moins de 3 modèles ne sont pas couvertes. |
 | line under that paragraph listing the pooled models | Pooled models: {list} | Modèles regroupés : {list} | Modèles regroupés : OHTJHU-BM, CEPH-Rtrend_BDBV |
+| Rt method paragraph of the dashboard-computed ensemble | Rt: equal-weight average of the models’ Rt quantiles, level by level (quantile average), for each location and week at least {n} models gave Rt; P(Rt > 1) is read from the averaged quantiles. Computed by the dashboard rather than submitted to the hub. | Rt : moyenne à poids égaux des quantiles de Rt des modèles, niveau par niveau (moyenne des quantiles), pour chaque zone géographique et chaque semaine où au moins {n} modèles ont fourni Rt ; P(Rt > 1) est lue sur les quantiles moyennés. Calculé par le tableau de bord et non soumis au hub. | Rt : moyenne à poids égaux des quantiles de Rt des modèles, niveau par niveau (moyenne des quantiles), pour chaque zone géographique et chaque semaine où au moins 3 modèles ont fourni Rt ; P(Rt > 1) est lue sur les quantiles moyennés. Calculé par le tableau de bord et non soumis au hub. |
+| line under that paragraph listing the models averaged for Rt | Models averaged for Rt: {list} | Modèles moyennés pour Rt : {list} | Modèles moyennés pour Rt : OHTJHU-BM, CEPH-Rtrend_BDBV |
 | data inputs line of a model | Data: {s} | Données : {s} | Données : Données observées du hub |
 | last line of a model *(one)* | {n} location submitted | {n} zone géographique soumise | 1 zone géographique soumise |
 | last line of a model *(other)* | {n} locations submitted | {n} zones géographiques soumises | 3 zones géographiques soumises |
@@ -318,6 +383,8 @@ Try it: the French interface is on the live dashboard, add `?lang=fr` to the add
 | toolbar button opening the panel menu | Panels | Panneaux | Panneaux |
 | panel name in the menu and button labels | Weekly chart | Graphique hebdomadaire | Graphique hebdomadaire |
 | panel name in the menu and button labels | Trend / cumulative cases | Tendance / cas cumulés | Tendance / cas cumulés |
+|  | Rt over time | Rt au fil du temps | Rt au fil du temps |
+|  | Rt by location | Rt par zone géographique | Rt par zone géographique |
 | panel name in the menu and button labels | Map | Carte | Carte |
 | entry of the panel menu | Reset layout | Réinitialiser la disposition | Réinitialiser la disposition |
 | entry of the panel menu | Copy link to this view | Copier le lien vers cette vue | Copier le lien vers cette vue |

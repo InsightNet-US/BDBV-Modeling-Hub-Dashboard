@@ -145,6 +145,8 @@ jobs:
           echo "preview status: $(cat _site/preview/status.json)"
 
       - name: Alert on a failed preview build (issue labelled preview-build), or close the alert
+        # Best effort: a GitHub API hiccup here must not block the public deploy.
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
