@@ -209,8 +209,8 @@ function drawRtLoc() {
   const name = code => code === NATIONAL ? t('loc.national') : (locInfo(code) || {}).name || code;
   const val = r => r.main ? `${fmtR(r.main.q[RI.med])}  ${fmtRtP(r.main.p)}` : '';
   // one lane per model inside each row (map model on top), box height from the lane
-  const n = ms.length, lane = n > 1 ? Math.max(5, Math.min(9, 26 / n)) : 9, rowH = Math.max(17, n * lane + 6);
-  const bh = n > 1 ? lane - 1.5 : 9, dotR = n > 1 ? Math.max(2, Math.min(4.5, lane * 0.42)) : 4.5;
+  const n = ms.length, lane = n > 1 ? Math.max(7, Math.min(11, 40 / n)) : 9, rowH = Math.max(17, n * lane + 10);
+  const bh = n > 1 ? lane * 0.55 : 9, dotR = n > 1 ? Math.max(2, Math.min(4.5, lane * 0.33)) : 4.5;
   const laneY = (y, k) => y + (k - (n - 1) / 2) * lane;
   const mL = Math.min(W * 0.32, Math.max(...all.map(r => textW(name(r.code), 10, r.code === S.location))) + 12);
   const mR = Math.max(textW(t('rtloc.colHead'), 8.5), ...all.map(r => textW(val(r), 9.5))) + 22, mT = 26, gap = top.length && rows.length ? 6 : 0;
