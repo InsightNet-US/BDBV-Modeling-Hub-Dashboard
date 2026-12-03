@@ -627,7 +627,7 @@ function buildModelDropdown() {
     : S.ensembleId && ms.includes(S.ensembleId) ? `<div class="hint">${t('dd.hintEns')}${ec && ec.n_models ? ` · ${t('dd.hintEnsN', { n: ec.n_models, loc: locName(S.location) })}` : ''}</div>` : '';
   panel.innerHTML = hint + ms.map(id => {
     const isEns = id === ensId(), dis = !avail.has(id);
-    const sw = isEns ? `<span class="sw" style="border:1.5px dashed ${modelColor(id)};background:transparent"></span>`
+    const sw = rt ? rtGlyph(modelColor(id)) : isEns ? `<span class="sw" style="border:1.5px dashed ${modelColor(id)};background:transparent"></span>`
                      : `<span class="sw" style="background:${modelColor(id)}"></span>`;
     return `<label class="${dis ? 'disabled' : ''}" title="${dis ? t(rt ? 'dd.noRt' : 'dd.noSub', { loc: locName(S.location) }) : ''}"><input type="checkbox" value="${id}" ${isTicked(id) ? 'checked' : ''}>${sw}${isEns && !rt ? ensLabelN(S.location) : modelLabel(id)}</label>`;
   }).join('') || `<div class="hint">${t(rt ? 'dd.noneRt' : 'dd.none')}</div>`;
@@ -662,7 +662,7 @@ function drawRibbon() {
   $('modelRibbon').classList.toggle('hidden', !ms.length);
   $('ribbonChips').innerHTML = ms.map(id => {
     const ens = id === ensId(), none = !(rt ? rtLoc(id, loc) : modelLoc(id, loc));
-    const sw = ens ? '<i style="border:1.5px dashed var(--median);background:transparent"></i>' : `<i style="background:${modelColor(id)}"></i>`;
+    const sw = rt ? rtGlyph(modelColor(id)) : ens ? '<i style="border:1.5px dashed var(--median);background:transparent"></i>' : `<i style="background:${modelColor(id)}"></i>`;
     const inner = sw + (ens && !rt ? ensLabelN(loc) : modelLabel(id));
     const on = isTicked(id), mapped = id === curMapModel();
     const tip = (none ? t(rt ? 'ribbon.noRt' : 'ribbon.noOutput', { loc: locName(loc) }) + ' ' : '') + t(mapped ? 'ribbon.tipMapped' : on ? 'ribbon.tipOn' : 'ribbon.tipOff');
