@@ -63,8 +63,8 @@ function rtNoteSvg(msg, x, y, width) {
 /* Rt over time: the Rt estimates (top) over an epidemic curve of reported cases (bottom) on one time axis, the
    weeks of the case page's window (timeseries.js weekWindow, shared S.layout.weeks) with the same brush strip
    under it (#rtBrush). */
-/** legend key drawn like the chart's marks: a small box plot (95% bar, 50% box, median dot) in the model's
-    colour; the ensemble gets its own colour, as in the chart (no dashed swatch: it is not drawn dashed here) */
+/** model key in the Rt view (models ribbon, Models menu), drawn like the charts' marks: a small box plot (95%
+    bar, 50% box, median dot) in the model's colour; the ensemble too (it is not drawn dashed in the Rt charts) */
 const rtGlyph = col => `<svg width="10" height="14" style="vertical-align:middle;margin-right:4px"><line x1="5" y1="0" x2="5" y2="14" stroke="${col}" stroke-width="1.5" opacity="${RT_IV.w95}"/><rect x="2" y="3" width="6" height="8" fill="${col}" fill-opacity="${RT_IV.fill50}" stroke="${col}" stroke-opacity="${RT_IV.edge50}" stroke-width="1.2"/><circle cx="5" cy="7" r="2.6" fill="${col}" stroke="#fff" stroke-width="0.8"/></svg>`;
 function drawRtTime() {
   const svg = document.getElementById('rtChart'), legend = document.getElementById('rtLegend');
@@ -75,7 +75,6 @@ function drawRtTime() {
   const hasRt = !!R0 && roundHasRt();
   const ticked = hasRt ? selectedModels('rt') : [];
   const sel = ticked.map(id => ({ id, d: rtLoc(id, loc) })).filter(x => x.d);
-  const missing = ticked.filter(id => !rtLoc(id, loc));
 
   // weeks: the case page's list and window
   const c = caseObsCtx(loc), { allWeeks, nowIdxAll } = caseWeekList();
@@ -92,13 +91,11 @@ function drawRtTime() {
       : t('rt.noLoc', { loc: locName(loc) });
   } else if (!shown.length) note = t('rt.outsideWindow', { d: [...new Set(sel.flatMap(x => x.d.dates))].sort().map(w => fmtDate(w)).join(', ') });
 
-  // legend: model chips (click: map), the interval keys, the Rt = 1 line, ticked models without Rt here, and the
-  // curve's reported-cases blue (plus the lighter blue for cases reported since, in past rounds)
-  legend.innerHTML = sel.map(x => `<span class="chip pick${x.id === S.rtMapModel ? ' onmap' : ''}" data-model="${x.id}" title="${esc(t(x.id === S.rtMapModel ? 'ts.leg.onMap' : 'ts.leg.mapTitle'))}">${rtGlyph(modelColor(x.id))}${esc(modelLabel(x.id))}</span>`).join('')
-    + (sel.length ? `<span class="chip"><svg width="10" height="12" style="vertical-align:middle"><rect x="1" y="2" width="8" height="8" fill="#5f6b7a" fill-opacity="${RT_IV.fill50}" stroke="#5f6b7a" stroke-opacity="${RT_IV.edge50}" stroke-width="1.2"/></svg>${t('rt.i50')}</span>`
+  // legend: the chart's keys only (interval keys, Rt = 1, the curve's blues), as in the cases view: the models
+  // ribbon above the footer is the model legend
+  legend.innerHTML = (sel.length ? `<span class="chip"><svg width="10" height="12" style="vertical-align:middle"><rect x="1" y="2" width="8" height="8" fill="#5f6b7a" fill-opacity="${RT_IV.fill50}" stroke="#5f6b7a" stroke-opacity="${RT_IV.edge50}" stroke-width="1.2"/></svg>${t('rt.i50')}</span>`
       + `<span class="chip"><svg width="6" height="14" style="vertical-align:middle"><line x1="3" y1="0" x2="3" y2="14" stroke="#5f6b7a" stroke-width="1.5" opacity="${RT_IV.w95}"/></svg>${t('rt.i95')}</span>` : '')
     + `<span class="chip"><svg width="18" height="8" style="vertical-align:middle"><line x1="0" y1="4" x2="18" y2="4" stroke="#1b2430" stroke-width="1.5"/></svg>${t('rt.one')}</span>`
-    + (missing.length && sel.length ? `<span class="chip" style="font-style:italic">${esc(t('rt.missing', { list: missing.map(modelLabel).join(', ') }))}</span>` : '')
     + `<span class="chip"><i style="background:var(--past)"></i>${t('ts.leg.reported', { d: fmtDate(c.asOf) })}</span>`
     + (c.older ? `<span class="chip"><i style="background:var(--since)"></i>${t('ts.leg.since', { d: fmtDate(c.latestAsOf) })}</span>` : '');
 
@@ -193,23 +190,33 @@ function drawRtLoc() {
   if (S.layout.hidden.has('cum')) return;
   const W = svg.clientWidth || 360, m = S.rtMapModel, w = S.rtWeek, esc = rtEsc;
   const zones = S.mapLayer === 'hz' && locProvince(S.location), prov = zones || null;
-  document.getElementById('rtLocSub').textContent = m && w ? t('rtloc.sub', { name: modelLabel(m), d: fmtDate(w), rel: weekRelLabel(w) }) : '';
+  // every ticked model with Rt for the mapped week, the map model first (it orders the rows and gives the numbers)
+  const ticked = roundHasRt() ? selectedModels('rt') : [];
+  const ms = [...new Set([m, ...ticked].filter(Boolean))].filter(id => ticked.includes(id) || id === m);
+  document.getElementById('rtLocSub').textContent = m && w
+    ? t(ms.length > 1 ? 'rtloc.subMulti' : 'rtloc.sub', { name: modelLabel(m), d: fmtDate(w), rel: weekRelLabel(w) }) : '';
   if (!S.roundRef || !roundHasRt()) return rtNote(svg, t('rt.noRound'));
   if (!m) return rtNote(svg, noneTickedNote('rt'));
   // the level shown on the map: the country and provinces, or a province and its zones
   const head = prov ? [prov] : [NATIONAL], body = prov ? zonesOf(prov).map(l => l.code) : provinces().map(l => l.code);
-  const row = code => { const d = rtLoc(m, code), i = d ? d.dates.indexOf(w) : -1; return i < 0 ? null : { code, q: d.q[i], p: d.p_gt1[i] }; };
-  const top = head.map(row).filter(Boolean), rows = body.map(row).filter(Boolean).sort((a, b) => b.q[RI.med] - a.q[RI.med]);
+  const est = (id, code) => { const d = rtLoc(id, code), i = d ? d.dates.indexOf(w) : -1; return i < 0 ? null : { id, q: d.q[i], p: d.p_gt1[i] }; };
+  const row = code => { const e = ms.map(id => est(id, code)).filter(Boolean); return e.length ? { code, e, main: e.find(x => x.id === m) || null } : null; };
+  const key = r => r.main ? r.main.q[RI.med] : -Infinity;   // rows without the map model's estimate go last
+  const top = head.map(row).filter(Boolean), rows = body.map(row).filter(Boolean).sort((a, b) => key(b) - key(a));
   const all = [...top, ...rows], nMissing = body.length - rows.length;
   if (!all.length) return rtNote(svg, t('rtloc.empty', { name: modelLabel(m) }));
   const textW = (str, fs, bold) => { _mctx.font = `${bold ? '600 ' : ''}${fs}px ${getComputedStyle(svg).fontFamily}`; return _mctx.measureText(str).width; };
   const name = code => code === NATIONAL ? t('loc.national') : (locInfo(code) || {}).name || code;
-  const val = r => `${fmtR(r.q[RI.med])}  ${fmtRtP(r.p)}`;
+  const val = r => r.main ? `${fmtR(r.main.q[RI.med])}  ${fmtRtP(r.main.p)}` : '';
+  // one lane per model inside each row (map model on top), box height from the lane
+  const n = ms.length, lane = n > 1 ? Math.max(7, Math.min(11, 40 / n)) : 9, rowH = Math.max(17, n * lane + 10);
+  const bh = n > 1 ? lane * 0.55 : 9, dotR = n > 1 ? Math.max(2, Math.min(4.5, lane * 0.33)) : 4.5;
+  const laneY = (y, k) => y + (k - (n - 1) / 2) * lane;
   const mL = Math.min(W * 0.32, Math.max(...all.map(r => textW(name(r.code), 10, r.code === S.location))) + 12);
-  const mR = Math.max(textW(t('rtloc.colHead'), 8.5), ...all.map(r => textW(val(r), 9.5))) + 22, rowH = 17, mT = 26, gap = top.length && rows.length ? 6 : 0;
+  const mR = Math.max(textW(t('rtloc.colHead'), 8.5), ...all.map(r => textW(val(r), 9.5))) + 22, mT = 26, gap = top.length && rows.length ? 6 : 0;
   const H = mT + all.length * rowH + gap + (nMissing ? 18 : 6);
   svg.setAttribute('height', H);
-  const rg = rtRange(all.map(r => r.q)), x0 = mL, x1 = W - mR, xOf = v => x0 + (Math.min(v, rg.hi) - rg.lo) / (rg.hi - rg.lo) * (x1 - x0);
+  const rg = rtRange(all.flatMap(r => r.e.map(x => x.q))), x0 = mL, x1 = W - mR, xOf = v => x0 + (Math.min(v, rg.hi) - rg.lo) / (rg.hi - rg.lo) * (x1 - x0);
   const yEnd = mT + all.length * rowH + gap;
   let s = '';
   s += `<rect x="${x0}" y="${mT - 4}" width="${xOf(1) - x0}" height="${yEnd - mT + 4}" fill="${RT_DOWN}" opacity="0.06"/>`;
@@ -218,25 +225,27 @@ function drawRtLoc() {
     s += `<line x1="${xx}" y1="${mT - 4}" x2="${xx}" y2="${yEnd}" stroke="var(--line)"/>`;
     s += `<text x="${xx}" y="${mT - 9}" text-anchor="middle" style="font-size:9px">${rg.fmt(v)}</text>`; }
   s += `<text x="${x1 + 14}" y="${mT - 9}" style="font-size:8.5px;fill:#8a94a3">${t('rtloc.colHead')}</text>`;
-  const col = modelColor(m);
-  all.forEach((r, k) => { const y = mT + k * rowH + (k >= top.length ? gap : 0) + rowH / 2, q = r.q, sel = r.code === S.location;
+  all.forEach((r, k) => { const y = mT + k * rowH + (k >= top.length ? gap : 0) + rowH / 2, sel = r.code === S.location;
     if (sel) s += `<rect x="0" y="${y - rowH / 2}" width="${W}" height="${rowH}" fill="var(--accent)" opacity="0.1"/>`;
     s += `<g class="rtrow" data-loc="${r.code}" style="cursor:pointer"><rect x="0" y="${y - rowH / 2}" width="${W}" height="${rowH}" fill="transparent"/>`;
     s += `<text x="${mL - 8}" y="${y + 3.5}" text-anchor="end" style="font-size:10px;${sel ? 'font-weight:600;fill:#1b2430' : 'fill:#5f6b7a'}">${esc(name(r.code))}</text>`;
-    s += `<line x1="${xOf(q[RI.lo95])}" y1="${y}" x2="${xOf(q[RI.hi95])}" y2="${y}" stroke="${col}" stroke-width="1.5" opacity="${RT_IV.w95}"/>`;
-    s += `<rect x="${xOf(q[RI.lo50])}" y="${y - 4.5}" width="${Math.max(1, xOf(q[RI.hi50]) - xOf(q[RI.lo50]))}" height="9" fill="${col}" fill-opacity="${RT_IV.fill50}" stroke="${col}" stroke-opacity="${RT_IV.edge50}" stroke-width="1.2"/>`;
-    s += `<circle cx="${xOf(q[RI.med])}" cy="${y}" r="4.5" fill="${col}" stroke="#fff" stroke-width="1.2"/>`;
-    if (q[RI.hi95] > rg.hi) s += `<path d="M${x1 - 5} ${y - 3.5} L${x1} ${y} L${x1 - 5} ${y + 3.5} Z" fill="${col}"/>`;
-    s += `<text x="${x1 + 14}" y="${y + 3.5}" style="font-size:9.5px;fill:#1b2430">${fmtR(q[RI.med])}<tspan style="fill:#8a94a3"> · ${fmtRtP(r.p)}</tspan></text></g>`; });
+    ms.forEach((id, j) => { const x = r.e.find(e => e.id === id); if (!x) return;
+      const q = x.q, col = modelColor(id), yy = laneY(y, j);
+      s += `<line x1="${xOf(q[RI.lo95])}" y1="${yy}" x2="${xOf(q[RI.hi95])}" y2="${yy}" stroke="${col}" stroke-width="1.5" opacity="${RT_IV.w95}"/>`;
+      s += `<rect x="${xOf(q[RI.lo50])}" y="${yy - bh / 2}" width="${Math.max(1, xOf(q[RI.hi50]) - xOf(q[RI.lo50]))}" height="${bh}" fill="${col}" fill-opacity="${RT_IV.fill50}" stroke="${col}" stroke-opacity="${RT_IV.edge50}" stroke-width="1.2"/>`;
+      s += `<circle cx="${xOf(q[RI.med])}" cy="${yy}" r="${dotR}" fill="${col}" stroke="#fff" stroke-width="1.2"/>`;
+      if (q[RI.hi95] > rg.hi) s += `<path d="M${x1 - 5} ${yy - 3} L${x1} ${yy} L${x1 - 5} ${yy + 3} Z" fill="${col}"/>`; });
+    if (r.main) s += `<text x="${x1 + 14}" y="${y + 3.5}" style="font-size:9.5px;fill:#1b2430">${fmtR(r.main.q[RI.med])}<tspan style="fill:#8a94a3"> · ${fmtRtP(r.main.p)}</tspan></text>`;
+    s += '</g>'; });
   s += `<line x1="${xOf(1)}" y1="${mT - 4}" x2="${xOf(1)}" y2="${yEnd}" stroke="#1b2430" stroke-width="1.5"/>`;
   if (nMissing) s += `<text x="${mL}" y="${H - 5}" style="font-size:9px;fill:#8a94a3;font-style:italic">${esc(tn(prov ? 'rtloc.missingZones' : 'rtloc.missingProv', nMissing))}</text>`;
   svg.innerHTML = s;
   svg.onclick = e => { const g = e.target.closest('.rtrow'); if (g) selectLocation(g.dataset.loc); };
   svg.onmousemove = e => { const g = e.target.closest('.rtrow'); if (!g) return hideTip();
-    const r = all.find(x => x.code === g.dataset.loc), q = r.q;
+    const r = all.find(x => x.code === g.dataset.loc);
     showTip(`<b>${esc(locName(r.code))}</b> <span class="sm">· ${t('rt.tipHead', { d: fmtDate(w, true) })}</span>`
-      + `<div class="row"><span style="color:${col}">${esc(modelLabel(m))}</span><b>${fmtR(q[RI.med])}</b></div>`
-      + `<div class="sm">${t('rt.tipIv', { r50: `${fmtR(q[RI.lo50])}–${fmtR(q[RI.hi50])}`, r95: `${fmtR(q[RI.lo95])}–${fmtR(q[RI.hi95])}` })} · ${t('rt.pGt1', { p: fmtRtP(r.p) })}</div>`
+      + r.e.map(({ id, q, p }) => `<div class="row"><span style="color:${modelColor(id)}">${esc(modelLabel(id))}</span><b>${fmtR(q[RI.med])}</b></div>`
+        + `<div class="sm">${t('rt.tipIv', { r50: `${fmtR(q[RI.lo50])}–${fmtR(q[RI.hi50])}`, r95: `${fmtR(q[RI.lo95])}–${fmtR(q[RI.hi95])}` })} · ${t('rt.pGt1', { p: fmtRtP(p) })}</div>`).join('')
       + `<div class="sm" style="margin-top:4px">${t(r.code === S.location ? 'rtloc.selected' : 'rtloc.click')}</div>`, e.clientX, e.clientY); };
   svg.onmouseleave = hideTip;
 }

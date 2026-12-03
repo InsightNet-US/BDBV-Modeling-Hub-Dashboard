@@ -253,7 +253,6 @@ Try it: the French interface is on the live dashboard, add `?lang=fr` to the add
 |  | P(Rt > 1) {p} | P(Rt > 1) {p} | P(Rt > 1) 57␣% |
 |  | No Rt estimates in this round. | Aucune estimation de Rt pour ce cycle. | Aucune estimation de Rt pour ce cycle. |
 |  | No Rt estimates for {loc} from the ticked models. | Aucune estimation de Rt pour {loc} parmi les modèles cochés. | Aucune estimation de Rt pour Ituri parmi les modèles cochés. |
-|  | No Rt here from: {list} | Pas de Rt ici pour : {list} | Pas de Rt ici pour : OHTJHU-BM, CEPH-Rtrend_BDBV |
 | after the ensemble name in the Rt chart tooltip *(one)* | (average of {n} model) | (moyenne de {n} modèle) | (moyenne de 1 modèle) |
 | after the ensemble name in the Rt chart tooltip *(other)* | (average of {n} models) | (moyenne de {n} modèles) | (moyenne de 3 modèles) |
 | label of the epidemic curve under the Rt chart | Reported cases | Cas signalés | Cas signalés |
@@ -266,6 +265,7 @@ Try it: the French interface is on the live dashboard, add `?lang=fr` to the add
 |---|---|---|---|
 |  | Rt by location | Rt par zone géographique | Rt par zone géographique |
 |  | {name} · week ending {d} ({rel}) | {name} · semaine se terminant le {d} ({rel}) | Carte · semaine se terminant le 24 oct. (−2 sem.) |
+|  | Week ending {d} ({rel}) · order and numbers: {name} | Semaine se terminant le {d} ({rel}) · ordre et valeurs : {name} | Semaine se terminant le 24 oct. (−2 sem.) · ordre et valeurs : Carte |
 |  | median · P(Rt > 1) | médiane · P(Rt > 1) | médiane · P(Rt > 1) |
 |  | No Rt from {name} for this week at this level. | Pas de Rt de {name} pour cette semaine à ce niveau. | Pas de Rt de Carte pour cette semaine à ce niveau. |
 |  *(one)* | {n} province without Rt | {n} province sans Rt | 1 province sans Rt |
