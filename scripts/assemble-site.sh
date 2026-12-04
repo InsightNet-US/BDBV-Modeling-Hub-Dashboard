@@ -16,16 +16,26 @@ src=${pvdir:-$PWD}
 hash=$(python3 -c 'import hashlib, os, sys; print(hashlib.sha256(os.environ.get("PREVIEW_PASSPHRASE", "testme").strip().encode()).hexdigest())')
 [[ $hash =~ ^[0-9a-f]{64}$ ]] || { echo "assemble-site: could not hash the preview passphrase" >&2; exit 1; }
 rm -rf "$out"; mkdir -p "$out/preview"
-cp index.html "$out/"; cp -r assets data "$out/"
-cp "$src/index.html" "$out/preview/"; cp -r "$src/assets" "$src/data" "$out/preview/"
-# cache-bust local assets so browsers pick up new JS/CSS on every deploy
-sed -i.bak "s/?v=dev/?v=$stamp/g" "$out/index.html"
-sed -i.bak "s/?v=dev/?v=$pvstamp/g" "$out/preview/index.html"
-# mark the preview copy with the gate hash (sed exits 0 on a miss, so check the result explicitly)
-sed -i.bak "s/name=\"bdbv-preview\" content=\"\"/name=\"bdbv-preview\" content=\"$hash\"/" "$out/preview/index.html"
-rm -f "$out/index.html.bak" "$out/preview/index.html.bak"
-grep -q "name=\"bdbv-preview\" content=\"$hash\"" "$out/preview/index.html" || { echo "assemble-site: preview marker not set (index.html changed?)" >&2; exit 1; }
-grep -q 'name="bdbv-preview" content=""' "$out/index.html" || { echo "assemble-site: the live page must carry an empty preview marker" >&2; exit 1; }
+# pages: index.html always; other top-level pages (evaluation.html, unlinked) when that checkout has them
+PAGES="index.html evaluation.html"
+cp -r assets data "$out/"; cp -r "$src/assets" "$src/data" "$out/preview/"
+for p in $PAGES; do
+  if [ -f "$p" ]; then
+    cp "$p" "$out/"
+    # cache-bust local assets so browsers pick up new JS/CSS on every deploy
+    sed -i.bak "s/?v=dev/?v=$stamp/g" "$out/$p"
+    grep -q 'name="bdbv-preview" content=""' "$out/$p" || { echo "assemble-site: the live $p must carry an empty preview marker" >&2; exit 1; }
+  fi
+  if [ -f "$src/$p" ]; then
+    cp "$src/$p" "$out/preview/"
+    sed -i.bak "s/?v=dev/?v=$pvstamp/g" "$out/preview/$p"
+    # mark the preview copy with the gate hash (sed exits 0 on a miss, so check the result explicitly)
+    sed -i.bak "s/name=\"bdbv-preview\" content=\"\"/name=\"bdbv-preview\" content=\"$hash\"/" "$out/preview/$p"
+    grep -q "name=\"bdbv-preview\" content=\"$hash\"" "$out/preview/$p" || { echo "assemble-site: preview marker not set in $p" >&2; exit 1; }
+  fi
+done
+rm -f "$out"/*.bak "$out"/preview/*.bak
+[ -f "$out/index.html" ] && [ -f "$out/preview/index.html" ] || { echo "assemble-site: index.html missing" >&2; exit 1; }
 # what the preview copy was built from; the Action overwrites this with the run's full record
 python3 - "$([ -n "$pvdir" ] && echo preview || echo main)" "$([ -n "$pvdir" ] && echo "$pvstamp")" <<'EOF' > "$out/preview/status.json"
 import json, sys, datetime

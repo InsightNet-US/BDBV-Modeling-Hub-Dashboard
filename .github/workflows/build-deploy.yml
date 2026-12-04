@@ -76,6 +76,40 @@ jobs:
       - name: Build data/
         run: python pipeline/build.py
 
+      # ---- forecast evaluation (evaluation.html; R + scoringutils). Fail-soft: an evaluation problem never
+      # blocks the dashboard, and data/eval/scores.json is only replaced by a run that succeeds. R is set up
+      # only when main or the preview branch has pipeline/evaluate.R.
+      - name: Does main or the preview branch evaluate forecasts?
+        id: evalneed
+        run: |
+          need=false
+          [ -f pipeline/evaluate.R ] && need=true
+          if git fetch -q --depth 1 origin preview 2>/dev/null && git cat-file -e FETCH_HEAD:pipeline/evaluate.R 2>/dev/null; then need=true; fi
+          echo "need=$need" >> "$GITHUB_OUTPUT"; echo "R needed: $need"
+
+      - uses: r-lib/actions/setup-r@v2
+        if: steps.evalneed.outputs.need == 'true'
+        continue-on-error: true
+        id: setupr
+        with:
+          use-public-rspm: true     # binary packages: minutes, not a source build
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        if: steps.evalneed.outputs.need == 'true' && steps.setupr.outcome == 'success'
+        continue-on-error: true
+        id: rdeps
+        with:
+          packages: |
+            any::scoringutils
+            any::data.table
+            any::jsonlite
+
+      - name: Evaluate forecasts (data/eval/scores.json)
+        if: hashFiles('pipeline/evaluate.R') != '' && steps.rdeps.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 15
+        run: python pipeline/evaluate.py
+
       - name: Commit refreshed data
         if: env.HUB_BRANCH == 'main'   # never commit another hub branch's data to main
         run: |
@@ -116,6 +150,12 @@ jobs:
             grep -q 'name="bdbv-preview" content=""' _pv/index.html || { echo "index.html on the preview branch lacks the bdbv-preview marker"; exit 1; }
             cd _pv && python -m pytest pipeline/tests -q && python pipeline/build.py
           } 2>&1 | tee "$GITHUB_WORKSPACE/preview-build.log"
+
+      - name: Evaluate the preview branch's forecasts (fail-soft; the preview keeps the page's notice if not)
+        if: steps.pvbuild.outcome == 'success' && hashFiles('_pv/pipeline/evaluate.R') != '' && steps.rdeps.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 15
+        run: cd _pv && python pipeline/evaluate.py
 
       - name: Assemble site (live root + gated preview copy) and write preview/status.json
         env:
