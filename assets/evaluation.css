@@ -20,12 +20,21 @@ body.evalpage header h1{white-space:normal}
 .evaltable tr:hover td{background:#f6f9fc}
 .evaltable td.best{font-weight:700}
 .evaltable td.na{color:var(--muted)}
-.evaltable .sw{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.sw{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .evaltable .tag{font-size:10px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);margin-left:6px}
 .evaltable td.rel{font-weight:600}
 .evaltable td.rel.better{color:var(--good)}
 .evaltable td.rel.worse{color:var(--bad)}
 .evalcard.methods ul{margin:6px 0 0;padding-left:18px;font-size:13px;line-height:1.55}
+/* model chips above the horizon chart */
+.modelpick{display:flex;flex-wrap:wrap;gap:5px 6px;align-items:center;margin:0 0 8px;font-size:12px}
+.modelpick .lbl{color:var(--muted);margin-right:2px}
+.modelpick .chip{font:inherit;font-size:12px;display:inline-flex;align-items:center;padding:2px 8px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--ink);cursor:pointer}
+.modelpick .chip:hover{border-color:var(--accent)}
+.modelpick .chip.off{color:var(--muted);background:var(--panel-2);text-decoration:line-through}
+.modelpick .chip.off .sw{opacity:.3}
+.modelpick .chip .sw{margin-right:5px}
+.modelpick .linkbtn{font:inherit;font-size:12px;background:none;border:0;color:var(--accent);cursor:pointer;padding:2px 4px}
 #hChart text{font-size:11px;fill:var(--muted)}
 @media (max-width:700px){
   .evalmain{padding:10px 16px 30px}
