@@ -157,7 +157,7 @@ function renderHorizon() {
   if (!b || !b.by_horizon || new Set(b.by_horizon.map(r => r.horizon)).size < 2) { card.classList.add('hidden'); return; }
   card.classList.remove('hidden');
   const m = c.met, allRows = b.by_horizon.filter(r => r[m] !== null && r[m] !== undefined);
-  renderModelPicker([...new Set(allRows.map(r => r.model))]);
+  renderModelPicker('hModels', [...new Set(allRows.map(r => r.model))]);
   // the axis follows the models shown, so hiding an outlier rescales the chart
   const rows = allRows.filter(r => !E.hidden.has(r.model));
   if (!rows.length) { svg.setAttribute('height', 40); svg.innerHTML = '<text x="12" y="24">No model selected.</text>'; return; }
@@ -197,21 +197,22 @@ function renderHorizon() {
 }
 /** model chips above the chart: click one to show or hide it; All / None. The choice holds across endpoints,
     levels and rounds (a model absent from a view just has no chip there). */
-function renderModelPicker(ids) {
+function renderModelPicker(elId, ids) {
   const order = id => ({ ensemble: 0, baseline: 1 }[(E.scores.meta.models[id] || {}).kind] ?? 2);
   ids.sort((a, z) => order(a) - order(z) || modelLabel(a).localeCompare(modelLabel(z)));
-  const el = $('hModels');
+  const el = $(elId);
   el.innerHTML = `<span class="lbl">Models in the chart:</span>` +
     ids.map(id => `<button type="button" class="chip${E.hidden.has(id) ? ' off' : ''}" data-model="${esc(id)}" aria-pressed="${!E.hidden.has(id)}">${swatch(id)}${esc(modelLabel(id))}</button>`).join('') +
     `<button type="button" class="linkbtn" data-all="1">All</button><button type="button" class="linkbtn" data-all="0">None</button>`;
   el.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => {
     const id = b.dataset.model;
     if (E.hidden.has(id)) E.hidden.delete(id); else E.hidden.add(id);
-    renderHorizon();
+    renderCharts();
   }));
   el.querySelectorAll('[data-all]').forEach(b => b.addEventListener('click', () => {
-    if (b.dataset.all === '1') ids.forEach(id => E.hidden.delete(id)); else ids.forEach(id => E.hidden.add(id));
-    renderHorizon();
+    // All / None act on every model, so both charts stay in step
+    if (b.dataset.all === '1') E.hidden.clear(); else Object.keys(E.scores.meta.models).forEach(id => E.hidden.add(id));
+    renderCharts();
   }));
 }
 function niceTicks(lo, hi, n) {
@@ -221,6 +222,47 @@ function niceTicks(lo, hi, n) {
   for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10));
   return out;
 }
+/** both charts share the model selection */
+function renderCharts() { renderHorizon(); renderCoverage(); }
+
+/* ---------- interval coverage plot (weekly incidence) ---------- */
+function renderCoverage() {
+  const c = cur(), bl = block(), t = bl && bl.table, card = $('covCard'), svg = $('covChart');
+  if (c.ep !== 'incidence' || !t || !t.coverage || !t.coverage.length) { card.classList.add('hidden'); return; }
+  card.classList.remove('hidden');
+  $('covTitle').textContent = `Interval coverage · ${LEVEL_LABEL[c.lv] || c.lv} · horizon ${hLabel(c.h)}`;
+  $('covSub').textContent = 'Share of observations inside each central prediction interval, against the interval’s nominal width. A well-calibrated model follows the diagonal; above it the intervals are too wide, below it too narrow. Many places report no cases and are forecast with no cases, so an exact match counts as covered even at width 0. Hover a point for the values.';
+  const allRows = t.coverage;
+  renderModelPicker('covModels', [...new Set(allRows.map(r => r.model))]);
+  const rows = allRows.filter(r => !E.hidden.has(r.model));
+  const W = Math.min(svg.clientWidth || 600, 640), H = Math.min(W, 420), mL = 46, mR = 14, mT = 10, mB = 38;
+  svg.setAttribute('height', H);
+  if (!rows.length) { svg.innerHTML = '<text x="12" y="24">No model selected.</text>'; return; }
+  const x = v => mL + v / 100 * (W - mL - mR), y = v => mT + (1 - v) * (H - mT - mB);
+  let s = '';
+  [0, 20, 40, 60, 80, 100].forEach(v => {
+    s += `<line x1="${x(v)}" x2="${x(v)}" y1="${mT}" y2="${H - mB}" stroke="var(--line)"/><text x="${x(v)}" y="${H - mB + 15}" text-anchor="middle">${v}%</text>`;
+    s += `<line x1="${mL}" x2="${x(100)}" y1="${y(v / 100)}" y2="${y(v / 100)}" stroke="var(--line)"/><text x="${mL - 6}" y="${y(v / 100) + 4}" text-anchor="end">${v}%</text>`;
+  });
+  s += `<line x1="${x(0)}" y1="${y(0)}" x2="${x(100)}" y2="${y(1)}" stroke="var(--ink)" stroke-dasharray="5 4"/>`;
+  s += `<text x="${(mL + x(100)) / 2}" y="${H - 4}" text-anchor="middle">nominal interval width</text>`;
+  s += `<text transform="translate(12,${(mT + H - mB) / 2}) rotate(-90)" text-anchor="middle">observed coverage</text>`;
+  const byModel = {};
+  rows.forEach(r => (byModel[r.model] = byModel[r.model] || []).push(r));
+  Object.entries(byModel).forEach(([id, rs]) => {
+    rs.sort((a, z) => a.interval_range - z.interval_range);
+    const col = colorOf(id), kind = (E.scores.meta.models[id] || {}).kind;
+    const dash = kind === 'baseline' ? ' stroke-dasharray="5 3"' : '', wide = kind === 'ensemble' ? 3 : 1.6;
+    s += `<polyline fill="none" stroke="${col}" stroke-width="${wide}"${dash} points="${rs.map(r => `${x(r.interval_range)},${y(r.interval_coverage)}`).join(' ')}"/>`;
+    s += rs.map(r => `<circle cx="${x(r.interval_range)}" cy="${y(r.interval_coverage)}" r="2.8" fill="${col}" data-tip="${esc(`${modelLabel(id)} · ${r.interval_range}% interval: ${Math.round(r.interval_coverage * 100)}% of observations inside`)}"/>`).join('');
+  });
+  svg.innerHTML = s;
+  svg.querySelectorAll('circle[data-tip]').forEach(el => {
+    el.addEventListener('mousemove', e => showTip(e, el.dataset.tip));
+    el.addEventListener('mouseleave', hideTip);
+  });
+}
+
 function showTip(e, text) {
   const tt = $('tt'); tt.textContent = text; tt.style.display = 'block';
   tt.style.left = Math.min(e.clientX + 12, window.innerWidth - tt.offsetWidth - 8) + 'px';
@@ -290,7 +332,7 @@ function renderIntro() {
 
 async function render() {
   try { await loadFile(); } catch (e) { $('sumTable').innerHTML = '<tr><td>Could not load these scores.</td></tr>'; return; }
-  renderSummary(); renderHorizon(); renderLocations();
+  renderSummary(); renderCharts(); renderLocations();
 }
 
 async function getJSON(p) { const r = await fetch(p, { cache: 'no-cache' }); if (!r.ok) throw new Error(`${p}: ${r.status}`); return r.json(); }
@@ -326,7 +368,7 @@ async function init() {
   ['lvSel', 'subSel'].forEach(id => $(id).addEventListener('change', () => { refreshControls(); render(); }));
   $('hSel').addEventListener('change', render);
   $('metSel').addEventListener('change', () => { E.sort.loc = null; render(); });
-  window.addEventListener('resize', () => renderHorizon());
+  window.addEventListener('resize', () => renderCharts());
   render();
 }
 init();

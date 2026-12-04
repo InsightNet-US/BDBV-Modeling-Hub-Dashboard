@@ -37,7 +37,26 @@ score_incidence <- function() {
   m$interval_coverage_95 <- function(observed, predicted, quantile_level) {
     interval_coverage(observed, predicted, quantile_level, interval_range = 95)
   }
-  as.data.table(score(fq, metrics = m))
+  sc <- as.data.table(score(fq, metrics = m))
+  # interval coverage at every central interval the quantiles give (0, 10, ..., 90, 95, 98%), for the
+  # coverage plot: per model, level and horizon, over all scored rounds and per round
+  keep <- c("model", "level", "horizon", "interval_range", "interval_coverage")
+  cov_all <- as.data.table(get_coverage(fq, by = c("model", "level", "horizon")))[, ..keep]
+  cov_rd <- as.data.table(get_coverage(fq, by = c("model", "round", "level", "horizon")))[, c("round", keep), with = FALSE]
+  attr(sc, "coverage") <- list(all = cov_all, by_round = cov_rd)
+  sc
+}
+
+# attach the coverage rows to an endpoint's per-horizon tables
+attach_coverage <- function(subsets, cov) {
+  for (sub in names(subsets)) {
+    cv <- if (sub == "all") cov$all else cov$by_round[round == sub]
+    for (lv in names(subsets[[sub]])) for (h in names(subsets[[sub]][[lv]]$horizons)) {
+      x <- unique(cv[level == lv & horizon == as.integer(h), .(model, interval_range, interval_coverage)])
+      subsets[[sub]][[lv]]$horizons[[h]]$coverage <- x
+    }
+  }
+  subsets
 }
 
 score_energy <- function() {
@@ -154,8 +173,9 @@ out$meta$quantile_levels <- QL
 inc <- score_incidence()
 inc_m <- c("wis", "overprediction", "underprediction", "dispersion", "bias",
            "interval_coverage_50", "interval_coverage_95", "ae_median")
+inc_cov <- attr(inc, "coverage")
 out$endpoints$incidence <- list(metrics = inc_m, headline = list("wis"),
-  subsets = summarise_endpoint(inc, inc_m, "wis", c("round", "location", "level", "target_end_date", "horizon")))
+  subsets = attach_coverage(summarise_endpoint(inc, inc_m, "wis", c("round", "location", "level", "target_end_date", "horizon")), inc_cov))
 rm(inc); invisible(gc())
 
 en <- score_energy()

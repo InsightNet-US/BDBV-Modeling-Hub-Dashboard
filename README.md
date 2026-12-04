@@ -196,6 +196,9 @@ A separate page scores the case forecasts (`wk inc confirmed cases`). It is reac
   and one subset (all scored rounds, or one round): mean score per model with n and the share of the targets any
   model forecast there, plus a by-location table (provinces and health zones). A chart shows every horizon side by
   side.
+  For weekly incidence an interval-coverage plot shows, per model, the share of observations inside each central
+  interval (0, 10, …, 90, 95, 98%) against its nominal width (scoringutils `get_coverage`). Model chips above the
+  charts pick the models drawn.
 - **vs baseline** = the model's mean score divided by the baseline's over the targets both forecast (scoringutils
   pairwise comparison, the row compared against the baseline), with the number of shared targets; "—" for a model
   sharing no target with the baseline or when the baseline's mean there is 0.
