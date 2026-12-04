@@ -230,14 +230,22 @@ def main() -> int:
     meta["hub"] = {"repo": config.HUB_REPO, "commit": info.commit}
     meta["generated_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     (work / "meta.json").write_text(json.dumps(meta))
-    tmp_out = work / "scores.json"
+    tmp_out = work / "eval"
+    shutil.rmtree(tmp_out, ignore_errors=True)
     r = subprocess.run(["Rscript", str(Path(__file__).with_name("evaluate.R")), str(work), str(tmp_out)])
-    if r.returncode != 0 or not tmp_out.exists():
-        print("evaluation: R scoring failed; previous scores.json kept")
+    if r.returncode != 0 or not (tmp_out / "scores.json").exists():
+        print("evaluation: R scoring failed; previous scores kept")
         return 1
-    out.parent.mkdir(parents=True, exist_ok=True)
-    shutil.move(str(tmp_out), out)
-    print(f"wrote {out} ({out.stat().st_size // 1024} KB)")
+    # swap the whole folder in (the page reads scores.json and the per-endpoint files together)
+    out_dir = out.parent
+    old = out_dir.with_name("eval.old")
+    shutil.rmtree(old, ignore_errors=True)
+    if out_dir.exists():
+        out_dir.rename(old)
+    shutil.move(str(tmp_out), out_dir)
+    shutil.rmtree(old, ignore_errors=True)
+    size = sum(f.stat().st_size for f in out_dir.rglob("*.json"))
+    print(f"wrote {out_dir} ({size // 1024} KB in {len(list(out_dir.rglob('*.json')))} files)")
     if not os.environ.get("EVAL_WORK"):
         shutil.rmtree(work, ignore_errors=True)
     return 0

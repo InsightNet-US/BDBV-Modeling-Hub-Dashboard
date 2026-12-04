@@ -191,15 +191,19 @@ A separate page scores the case forecasts (`wk inc confirmed cases`). It is reac
   - trend (decrease < stable < increase, the dashboard's ±10% rule against each trajectory's own week R−7; observed
     category from the release used): ranked probability score and log score, horizons 0–3 whose week is scored.
   Probabilities are clamped to [0.005, 0.995] before log scores.
-- **Levels are never pooled.** Summaries are per level (country, province, health zone) and per subset (all scored
-  rounds, or one round): mean score per model with n, by horizon, and by location (provinces and health zones).
+- **Levels and horizons are never pooled.** Every table is for one level (country, province, health zone), one
+  horizon (weeks after the round's reference week; negative = nowcasts; the energy score is joint over the weeks)
+  and one subset (all scored rounds, or one round): mean score per model with n and the share of the targets any
+  model forecast there, plus a by-location table (provinces and health zones). A chart shows every horizon side by
+  side.
 - **vs baseline** = the model's mean score divided by the baseline's over the targets both forecast (scoringutils
   pairwise comparison, the row compared against the baseline), with the number of shared targets; "—" for a model
   sharing no target with the baseline or when the baseline's mean there is 0.
 
 Pipeline: `pipeline/evaluate.py` (run after `build.py`) writes the inputs (gzipped CSVs) to a working directory and
-runs `pipeline/evaluate.R`, which writes `data/eval/scores.json`; the file is replaced only when the whole run
-succeeds. The Action installs R and scoringutils (RSPM binaries) only when main or the preview branch has
+runs `pipeline/evaluate.R`, which writes `data/eval/` (`scores.json`: meta and what was scored;
+`<endpoint>/<subset>.json`: the tables, loaded by the page as needed); the folder is replaced only when the whole
+run succeeds. The Action installs R and scoringutils (RSPM binaries) only when main or the preview branch has
 `pipeline/evaluate.R`, and evaluates main and the preview branch fail-soft: an evaluation failure never blocks the
 dashboard, and the page says when its scores are older than the dashboard's data. Locally:
 

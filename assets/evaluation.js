@@ -3,7 +3,7 @@
    Levels are never pooled: every table and chart shows one level (country, province or health zone). */
 'use strict';
 const $ = id => document.getElementById(id);
-const E = { scores: null, models: {}, colors: {}, manifest: null, sort: { sum: null, loc: null } };
+const E = { scores: null, files: {}, models: {}, colors: {}, manifest: null, sort: { sum: null, loc: null } };
 
 const ENDPOINTS = {
   incidence: { label: 'Weekly incidence', unit: 'week' },
@@ -60,12 +60,19 @@ const isBaseline = id => (E.scores.meta.models[id] || {}).kind === 'baseline';
 const swatch = id => isBaseline(id) ? `<span class="sw" style="border:1.5px dashed ${colorOf(id)}"></span>` : `<span class="sw" style="background:${colorOf(id)}"></span>`;
 
 /* ---------- state from the controls ---------- */
-const cur = () => ({ ep: $('epSel').value, lv: $('lvSel').value, sub: $('subSel').value, met: $('metSel').value });
+const cur = () => ({ ep: $('epSel').value, lv: $('lvSel').value, sub: $('subSel').value, h: $('hSel').value, met: $('metSel').value });
+/** the selected level's data: by_horizon (every horizon, for the chart) and `table` (the selected horizon's
+    summary and by-location rows). Scores are never pooled across horizons or levels. */
 function block() {
-  const c = cur(), ep = E.scores.endpoints[c.ep];
-  const s = ep && ep.subsets && ep.subsets[c.sub];
-  return s ? s[c.lv] || null : null;
+  const c = cur(), f = E.files[`${c.ep}/${c.sub}`], l = f && f[c.lv];
+  if (!l) return null;
+  return { by_horizon: l.by_horizon, table: (l.horizons || {})[c.h] || null };
 }
+async function loadFile() {
+  const c = cur(), k = `${c.ep}/${c.sub}`;
+  if (!E.files[k]) E.files[k] = await getJSON(`data/eval/${k}.json`);
+}
+const hLabel = h => h === 'joint' ? 'Joint over weeks' : `${+h > 0 ? '+' : ''}${h}${+h === 0 ? ' (reference week)' : +h < 0 ? ' (nowcast)' : ''}`;
 
 function fillSelect(sel, opts, keep) {
   const prev = keep ? sel.value : null;
@@ -73,11 +80,18 @@ function fillSelect(sel, opts, keep) {
   if (prev && opts.some(([v]) => v === prev)) sel.value = prev;
 }
 function refreshControls() {
-  const c = cur(), ep = E.scores.endpoints[c.ep] || {};
+  const ep = E.scores.endpoints[$('epSel').value] || {};
   const subs = Object.keys(ep.subsets || {});
   fillSelect($('subSel'), subs.map(s => [s, s === 'all' ? 'All scored rounds' : `Round of ${fmtDate(s)}`]), true);
-  const levels = E.scores.meta.levels.filter(l => subs.some(s => ep.subsets[s][l]));
+  const sub = ep.subsets[$('subSel').value] || {};
+  const levels = E.scores.meta.levels.filter(l => sub[l]);
   fillSelect($('lvSel'), levels.map(l => [l, LEVEL_LABEL[l] || l]), true);
+  const hs = [].concat(sub[$('lvSel').value] || []);
+  const prevH = $('hSel').value;
+  fillSelect($('hSel'), hs.map(h => [h, hLabel(h)]));
+  // default: the reference week (0), else the latest horizon scored
+  $('hSel').value = hs.includes(prevH) ? prevH : hs.includes('0') ? '0' : hs[hs.length - 1] || '';
+  $('hSel').disabled = hs.length < 2;
   const mets = [].concat(ep.metrics || []);
   const prev = $('metSel').value;
   fillSelect($('metSel'), mets.map(m => [m, (METRICS[m] || { label: m }).label]));
@@ -86,19 +100,20 @@ function refreshControls() {
 
 /* ---------- summary table ---------- */
 function renderSummary() {
-  const c = cur(), b = block(), ep = E.scores.endpoints[c.ep];
+  const c = cur(), bl = block(), b = bl && bl.table, ep = E.scores.endpoints[c.ep];
   const mets = [].concat(ep.metrics || []), head = [].concat(ep.headline || []);
   const tbl = $('sumTable');
-  $('sumTitle').textContent = `Summary · ${LEVEL_LABEL[c.lv] || c.lv}`;
+  $('sumTitle').textContent = `Summary · ${LEVEL_LABEL[c.lv] || c.lv} · ${c.h === 'joint' ? 'joint over weeks' : `horizon ${hLabel(c.h)}`}`;
   if (!b || !b.summary || !b.summary.length) { tbl.innerHTML = '<tr><td>No scored forecasts for this selection.</td></tr>'; $('sumSub').textContent = ''; return; }
   const relCols = head.filter(m => b.summary.some(r => `rel_${m}` in r));
   const hasBase = b.summary.some(r => 'n_base' in r);
   const nounit = ENDPOINTS[c.ep].unit;
-  $('sumSub').innerHTML = `Mean score per model over the ${c.lv === 'country' ? 'national' : `${c.lv}`} forecasts it made (n = number of ${nounit} forecasts scored).` +
+  $('sumSub').innerHTML = `Mean score per model over the ${c.lv === 'country' ? 'national' : `${c.lv}`} forecasts it made at this horizon (n = number of ${nounit} forecasts scored; % of targets = n as a share of the ${nounit} targets any model forecast here).` +
     (relCols.length ? ` <b>vs baseline</b> = the model’s mean score divided by the hub baseline’s, over the targets both forecast (n shared); below 1 is better than the baseline. “—” when the model shares no target with the baseline.` : ' The hub baseline has no forecasts here, so no comparison with it.');
   const cols = [
     { key: 'model', label: 'Model', get: r => r.model },
     { key: 'n', label: 'n', get: r => r.n },
+    { key: 'share', label: '% of targets', get: r => r.share, pct: true, title: 'share of the scored targets at this level (those any model forecast) that the model forecast' },
     ...relCols.map(m => ({ key: `rel_${m}`, label: `${METRICS[m].label} vs baseline`, get: r => r[`rel_${m}`], rel: true, m })),
     ...(hasBase && relCols.length ? [{ key: 'n_base', label: 'n shared', get: r => r.n_base }] : []),
     ...mets.map(m => ({ key: m, label: METRICS[m] ? METRICS[m].label : m, get: r => r[m], m, title: METRICS[m] && METRICS[m].long })),
@@ -121,11 +136,12 @@ function renderSummary() {
       const v = x.get(r);
       if (x.rel) return `<td class="rel ${v == null ? 'na' : v < 1 ? 'better' : v > 1 ? 'worse' : ''}">${v == null ? '—' : v.toFixed(2)}</td>`;
       const isBest = x.m && v != null && best[x.key] !== null && Math.abs(badness(x.m, v) - best[x.key]) < 1e-12 && !x.rel;
+      if (x.pct) return `<td class="${v == null ? 'na' : ''}">${v == null ? '—' : `${Math.round(v * 100)}%`}</td>`;
       return `<td class="${v == null ? 'na' : ''}${isBest ? ' best' : ''}">${x.m ? fmt(v, x.m) : (v ?? '—')}</td>`;
     }).join('')}</tr>`).join('') + '</tbody>';
   tbl.querySelectorAll('th').forEach(th => th.addEventListener('click', () => {
     const k = th.dataset.key;
-    E.sort.sum = { key: k, dir: st.key === k ? -st.dir : 1 };
+    E.sort.sum = { key: k, dir: st.key === k ? -st.dir : (k === 'share' || k === 'n' || k === 'n_base' ? -1 : 1) };
     renderSummary();
   }));
 }
@@ -139,7 +155,7 @@ function renderHorizon() {
   const m = c.met, rows = b.by_horizon.filter(r => r[m] !== null && r[m] !== undefined);
   $('hTitle').textContent = `${METRICS[m] ? METRICS[m].label : m} by horizon · ${LEVEL_LABEL[c.lv] || c.lv}`;
   $('hSub').textContent = 'Mean score per model at each horizon: weeks after the round’s reference week (0 = the reference week; negative = nowcasts of weeks already closed when the forecast was made). ' +
-    (METRICS[m] && METRICS[m].target !== undefined ? `The dashed line is the ideal value (${fmt(METRICS[m].target, m)}).` : 'Lower is better.') + ' Hover a point for the model and the number of forecasts.';
+    (METRICS[m] && METRICS[m].target !== undefined ? `The dashed line is the ideal value (${fmt(METRICS[m].target, m)}).` : 'Lower is better.') + ' Hover a point for the model and the number of forecasts; the shaded horizon is the one in the tables.';
   const W = svg.clientWidth || 800, H = 300, mL = 52, mR = 16, mT = 12, mB = 34;
   const hs = [...new Set(rows.map(r => r.horizon))].sort((a, z) => a - z);
   const x = h => mL + (hs.length > 1 ? (hs.indexOf(h) / (hs.length - 1)) : 0.5) * (W - mL - mR);
@@ -152,6 +168,8 @@ function renderHorizon() {
   s += hs.map(h => `<text x="${x(h)}" y="${H - mB + 16}" text-anchor="middle">${h > 0 ? '+' : ''}${h}</text>`).join('');
   s += `<text x="${(mL + W - mR) / 2}" y="${H - 4}" text-anchor="middle">horizon (weeks)</text>`;
   if (hs.includes(0)) s += `<line x1="${x(0)}" x2="${x(0)}" y1="${mT}" y2="${H - mB}" stroke="var(--muted)" stroke-dasharray="2 3"/>`;
+  const hSelN = +c.h;
+  if (hs.includes(hSelN)) s += `<rect x="${x(hSelN) - 14}" y="${mT}" width="28" height="${H - mT - mB}" fill="var(--accent)" opacity="0.1"/>`;
   if (METRICS[m] && METRICS[m].target !== undefined) s += `<line x1="${mL}" x2="${W - mR}" y1="${y(METRICS[m].target)}" y2="${y(METRICS[m].target)}" stroke="var(--ink)" stroke-dasharray="5 4"/>`;
   const byModel = {};
   rows.forEach(r => (byModel[r.model] = byModel[r.model] || []).push(r));
@@ -185,7 +203,7 @@ function hideTip() { $('tt').style.display = 'none'; }
 
 /* ---------- by-location table ---------- */
 function renderLocations() {
-  const c = cur(), b = block(), card = $('locCard');
+  const c = cur(), bl = block(), b = bl && bl.table, card = $('locCard');
   if (!b || !b.by_location || !b.by_location.length) { card.classList.add('hidden'); return; }
   card.classList.remove('hidden');
   const m = c.met, locs = E.scores.meta.locations;
@@ -195,7 +213,7 @@ function renderLocations() {
   });
   const grid = {};
   b.by_location.forEach(r => { (grid[r.location] = grid[r.location] || {})[r.model] = r; });
-  $('locTitle').textContent = `${METRICS[m] ? METRICS[m].label : m} by location · ${LEVEL_LABEL[c.lv] || c.lv}`;
+  $('locTitle').textContent = `${METRICS[m] ? METRICS[m].label : m} by location · ${LEVEL_LABEL[c.lv] || c.lv} · ${c.h === 'joint' ? 'joint over weeks' : `horizon ${hLabel(c.h)}`}`;
   $('locSub').textContent = `Mean score per location and model (hover a cell for the number of forecasts); the best in each row is bold. ${Object.keys(grid).length} locations. Click a column to sort.`;
   const st = E.sort.loc || { key: '__name', dir: 1 };
   const name = l => (locs[l] && locs[l].name) || l;
@@ -227,7 +245,7 @@ function renderIntro() {
   $('intro').innerHTML = `Forecasts are scored against the target data released <b>${fmtDate(mt.as_of)}</b>. ` +
     `Only weeks ending on or before <b>${fmtDate(mt.cutoff)}</b> are scored: at least ${mt.lag_weeks} weeks before that release’s last closed week (${fmtDate(mt.last_closed_week)}), so their counts have mostly settled. ` +
     `Scores from <a href="https://epiforecasts.io/scoringutils/" target="_blank" rel="noopener">scoringutils</a> ${esc(mt.scoringutils)}; lower is better unless noted. ` +
-    `Country, province and health-zone forecasts are always summarised separately.`;
+    `Country, province and health-zone forecasts, and each horizon, are always summarised separately.`;
   if (E.manifest && E.manifest.latest_as_of && E.manifest.latest_as_of !== mt.as_of) {
     $('stale').textContent = `These scores use the release of ${fmtDate(mt.as_of)}; the dashboard already shows the release of ${fmtDate(E.manifest.latest_as_of)}. The scores will catch up on the next successful evaluation run.`;
     $('stale').classList.remove('hidden');
@@ -243,7 +261,10 @@ function renderIntro() {
   ].map(x => `<li>${x}</li>`).join('');
 }
 
-function render() { renderSummary(); renderHorizon(); renderLocations(); }
+async function render() {
+  try { await loadFile(); } catch (e) { $('sumTable').innerHTML = '<tr><td>Could not load these scores.</td></tr>'; return; }
+  renderSummary(); renderHorizon(); renderLocations();
+}
 
 async function getJSON(p) { const r = await fetch(p, { cache: 'no-cache' }); if (!r.ok) throw new Error(`${p}: ${r.status}`); return r.json(); }
 
@@ -272,9 +293,11 @@ async function init() {
   if (p.get('endpoint') && ENDPOINTS[p.get('endpoint')]) $('epSel').value = p.get('endpoint');
   refreshControls();
   $('lvSel').value = p.get('level') && [...$('lvSel').options].some(o => o.value === p.get('level')) ? p.get('level') : ([...$('lvSel').options].some(o => o.value === 'province') ? 'province' : $('lvSel').value);
+  refreshControls();   // horizons of that level
   renderIntro();
   $('epSel').addEventListener('change', () => { E.sort = { sum: null, loc: null }; refreshControls(); render(); });
-  ['lvSel', 'subSel'].forEach(id => $(id).addEventListener('change', render));
+  ['lvSel', 'subSel'].forEach(id => $(id).addEventListener('change', () => { refreshControls(); render(); }));
+  $('hSel').addEventListener('change', render);
   $('metSel').addEventListener('change', () => { E.sort.loc = null; render(); });
   window.addEventListener('resize', () => renderHorizon());
   render();
