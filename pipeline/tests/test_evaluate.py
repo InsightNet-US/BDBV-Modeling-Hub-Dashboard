@@ -152,25 +152,29 @@ def test_r_scoring_on_the_tiny_hub(tmp_path, monkeypatch):
     monkeypatch.setattr("evaluate.BASELINE_ID", "Hub-base")
     meta = export(hub, work)
     (work / "meta.json").write_text(json.dumps(meta))
-    out = work / "scores.json"
+    out = work / "eval"
     subprocess.run(["Rscript", str(Path(__file__).resolve().parents[1] / "evaluate.R"), str(work), str(out)], check=True)
-    s = json.loads(out.read_text())
-    inc = s["endpoints"]["incidence"]["subsets"]["all"]
+    idx = json.loads((out / "scores.json").read_text())
+    assert idx["endpoints"]["energy"]["subsets"]["all"]["country"] == ["joint"]
+    assert idx["endpoints"]["incidence"]["subsets"]["all"]["country"] == ["-2", "-1", "0", "1", "2"]
+    inc = json.loads((out / "incidence" / "all.json").read_text())
     assert set(inc) == {"country", "province"}               # levels kept apart
-    summ = {r["model"]: r for r in inc["country"]["summary"]}
-    assert summ["Hub-base"]["rel_wis"] == 1
-    # WIS by hand for A-one at the country level (trajectories 12, 13, 14 every week; observed 10 + week index)
-    ql = np.array(s["meta"]["quantile_levels"])
-    q = np.quantile([12.0, 13.0, 14.0], ql)
-    def wis(y):
+    ql = np.array(idx["meta"]["quantile_levels"])
+
+    def wis(y, traj):
+        q = np.quantile(traj, ql)
         return float(np.sum(((y < q) - ql) * (q - y)) / ((len(ql) - 1) / 2 + 0.5))
-    want = np.mean([wis(10.0 + i) for i, w in enumerate(WEEKS) if w <= "2026-10-31"])
-    assert summ["A-one"]["wis"] == pytest.approx(want, rel=1e-3)
-    # A's rel_wis: its mean over the baseline's weeks divided by the baseline's mean there
-    base_q = np.quantile([10.0, 11.0, 12.0], ql)
-    def wis_b(y):
-        return float(np.sum(((y < base_q) - ql) * (base_q - y)) / ((len(ql) - 1) / 2 + 0.5))
-    shared = [10.0 + i for i, w in enumerate(WEEKS) if "2026-10-17" <= w <= "2026-10-31"]
-    assert summ["A-one"]["rel_wis"] == pytest.approx(np.mean([wis(y) for y in shared]) / np.mean([wis_b(y) for y in shared]), rel=1e-3)
-    assert s["endpoints"]["energy"]["subsets"]["all"]["country"]["summary"]
-    assert s["endpoints"]["trend"]["subsets"]["all"]["country"]["summary"]
+    # horizons kept apart: each horizon's table scores only that week (R = 10-17; observed 10 + week index)
+    for h, w in ((-2, "2026-10-03"), (0, "2026-10-17"), (2, "2026-10-31")):
+        summ = {r["model"]: r for r in inc["country"]["horizons"][str(h)]["summary"]}
+        y = 10.0 + WEEKS.index(w)
+        assert summ["A-one"]["n"] == 1
+        assert summ["A-one"]["wis"] == pytest.approx(wis(y, [12.0, 13.0, 14.0]), rel=1e-3)
+        if h >= 0:   # the baseline starts at 10-17
+            assert summ["Hub-base"]["rel_wis"] == 1
+            assert summ["A-one"]["rel_wis"] == pytest.approx(wis(y, [12.0, 13.0, 14.0]) / wis(y, [10.0, 11.0, 12.0]), rel=1e-3)
+            assert summ["A-one"]["share"] == pytest.approx(1 / 1)   # one target (CD, that week); every model has it
+        else:
+            assert "Hub-base" not in summ
+    assert json.loads((out / "energy" / "all.json").read_text())["country"]["horizons"]["joint"]["summary"]
+    assert json.loads((out / "trend" / "all.json").read_text())["country"]["horizons"]["0"]["summary"]

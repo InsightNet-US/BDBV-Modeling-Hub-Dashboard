@@ -1,5 +1,8 @@
 # Score the cases forecasts exported by pipeline/evaluate.py with scoringutils (>= 2.1.0).
-# usage: Rscript pipeline/evaluate.R <work dir> <output json>
+# usage: Rscript pipeline/evaluate.R <work dir> <output dir>
+# Output: <output dir>/scores.json (meta, and per endpoint its metrics and the subsets, levels and horizons
+# scored) and <output dir>/<endpoint>/<subset>.json (per level: by_horizon rows for the chart, and per
+# horizon the summary and by-location tables), so the page loads only what it shows.
 # Inputs in <work dir>: meta.json, samples.csv.gz, joint.csv.gz, binary.csv.gz, trend.csv.gz.
 # Geographic levels are never pooled: every summary is made within one level (country, province,
 # health zone). Summaries are made over all scored rounds ("all") and per round.
@@ -12,7 +15,7 @@ stopifnot(packageVersion("scoringutils") >= "2.1.0")
 
 args <- commandArgs(trailingOnly = TRUE)
 work <- args[1]
-out_path <- args[2]
+out_dir <- args[2]
 meta <- fromJSON(file.path(work, "meta.json"), simplifyVector = FALSE)
 baseline <- meta$baseline
 P_FLOOR <- 0.005   # probabilities clamped to [P_FLOOR, 1 - P_FLOOR] for the log scores
@@ -97,28 +100,44 @@ mean_by <- function(sc, metrics, by) {
   sc[, c(list(n = .N), lapply(.SD, function(x) mean(x, na.rm = TRUE))), by = by, .SDcols = metrics]
 }
 
+# one table of a level: mean score per model (n, share of the targets, vs baseline) and per location
+summary_table <- function(x, metrics, headline, unit, lv) {
+  summ <- mean_by(x, metrics, "model")
+  # share of the scored targets (any model's, at this level, subset and horizon) that the model forecast
+  summ[, share := n / nrow(unique(x[, ..unit]))]
+  for (hm in headline) {
+    rs <- rel_skill(x, hm)
+    if (!is.null(rs)) summ <- merge(summ, rs, by = "model", all.x = TRUE)
+  }
+  ov <- overlap_n(x, unit)
+  if (!is.null(ov)) {
+    summ <- merge(summ, ov, by = "model", all.x = TRUE)
+    for (cc in grep("^rel_", names(summ), value = TRUE)) summ[is.na(n_base), (cc) := NA_real_]
+  }
+  byloc <- if (lv == "country") NULL else mean_by(x, metrics, c("model", "location"))
+  list(summary = summ, by_location = byloc)
+}
+
+# Summaries never pool levels or horizons: per subset (all scored rounds, or one round), per level, per
+# horizon ("joint" for the energy score, which scores whole trajectories over the round's weeks).
 summarise_endpoint <- function(sc, metrics, headline, unit) {
   if (is.null(sc) || !nrow(sc)) return(NULL)
   subsets <- c("all", sort(unique(sc$round)))
+  joint <- all(is.na(sc$horizon))
   res <- list()
   for (sub in subsets) {
     ss <- if (sub == "all") sc else sc[round == sub]
     lv_out <- list()
     for (lv in unique(ss$level)) {
       x <- ss[level == lv]
-      summ <- mean_by(x, metrics, "model")
-      for (hm in headline) {
-        rs <- rel_skill(x, hm)
-        if (!is.null(rs)) summ <- merge(summ, rs, by = "model", all.x = TRUE)
+      hz <- list()
+      if (joint) {
+        hz[["joint"]] <- summary_table(x, metrics, headline, unit, lv)
+      } else {
+        for (h in sort(unique(x$horizon))) hz[[as.character(h)]] <- summary_table(x[horizon == h], metrics, headline, unit, lv)
       }
-      ov <- overlap_n(x, unit)
-      if (!is.null(ov)) {
-        summ <- merge(summ, ov, by = "model", all.x = TRUE)
-        for (cc in grep("^rel_", names(summ), value = TRUE)) summ[is.na(n_base), (cc) := NA_real_]
-      }
-      byh <- if (all(is.na(x$horizon))) NULL else mean_by(x, metrics, c("model", "horizon"))
-      byloc <- if (lv == "country") NULL else mean_by(x, metrics, c("model", "location"))
-      lv_out[[lv]] <- list(summary = summ, by_horizon = byh, by_location = byloc)
+      byh <- if (joint) NULL else mean_by(x, metrics, c("model", "horizon"))
+      lv_out[[lv]] <- list(by_horizon = byh, horizons = hz)
     }
     res[[sub]] <- lv_out
   }
@@ -153,8 +172,17 @@ out$endpoints$trend <- list(metrics = c("rps", "log_score"), headline = list("rp
   subsets = summarise_endpoint(tr, c("rps", "log_score"), c("rps", "log_score"),
                                c("round", "location", "level", "horizon")))
 
-json <- toJSON(out, auto_unbox = TRUE, digits = 4, na = "null", null = "null", dataframe = "rows")
-tmp <- paste0(out_path, ".tmp")
-writeLines(json, tmp)
-invisible(file.rename(tmp, out_path))
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+wj <- function(obj, path) writeLines(toJSON(obj, auto_unbox = TRUE, digits = 4, na = "null", null = "null",
+                                            dataframe = "rows"), path)
+index <- list(meta = out$meta, endpoints = list())
+for (ep in names(out$endpoints)) {
+  e <- out$endpoints[[ep]]
+  if (is.null(e$subsets)) next
+  dir.create(file.path(out_dir, ep), showWarnings = FALSE)
+  index$endpoints[[ep]] <- list(metrics = e$metrics, headline = e$headline,
+    subsets = lapply(e$subsets, function(s) lapply(s, function(l) as.list(names(l$horizons)))))
+  for (sub in names(e$subsets)) wj(e$subsets[[sub]], file.path(out_dir, ep, paste0(sub, ".json")))
+}
+wj(index, file.path(out_dir, "scores.json"))
 message(sprintf("scores written in %.0f s", as.numeric(difftime(Sys.time(), t0, units = "secs"))))
