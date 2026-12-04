@@ -3,7 +3,7 @@
    Levels are never pooled: every table and chart shows one level (country, province or health zone). */
 'use strict';
 const $ = id => document.getElementById(id);
-const E = { scores: null, files: {}, models: {}, colors: {}, manifest: null, sort: { sum: null, loc: null } };
+const E = { scores: null, files: {}, hidden: new Set(), models: {}, colors: {}, manifest: null, sort: { sum: null, loc: null } };
 
 const ENDPOINTS = {
   incidence: { label: 'Weekly incidence', unit: 'week' },
@@ -105,20 +105,24 @@ function renderSummary() {
   const tbl = $('sumTable');
   $('sumTitle').textContent = `Summary · ${LEVEL_LABEL[c.lv] || c.lv} · ${c.h === 'joint' ? 'joint over weeks' : `horizon ${hLabel(c.h)}`}`;
   if (!b || !b.summary || !b.summary.length) { tbl.innerHTML = '<tr><td>No scored forecasts for this selection.</td></tr>'; $('sumSub').textContent = ''; return; }
-  const relCols = head.filter(m => b.summary.some(r => `rel_${m}` in r));
-  const hasBase = b.summary.some(r => 'n_base' in r);
+  // the vs-baseline columns are always shown ("—" where the baseline has no forecasts at this horizon)
+  const relCols = head;
+  const baseHere = b.summary.some(r => r.model === E.scores.meta.baseline);
+  const lvAll = (E.files[`${c.ep}/${c.sub}`] || {})[c.lv] || {};
+  const baseHs = Object.keys(lvAll.horizons || {}).filter(h => (lvAll.horizons[h].summary || []).some(r => r.model === E.scores.meta.baseline));
   const nounit = ENDPOINTS[c.ep].unit;
-  $('sumSub').innerHTML = `Mean score per model over the ${c.lv === 'country' ? 'national' : `${c.lv}`} forecasts it made at this horizon (n = number of ${nounit} forecasts scored; % of targets = n as a share of the ${nounit} targets any model forecast here).` +
-    (relCols.length ? ` <b>vs baseline</b> = the model’s mean score divided by the hub baseline’s, over the targets both forecast (n shared); below 1 is better than the baseline. “—” when the model shares no target with the baseline.` : ' The hub baseline has no forecasts here, so no comparison with it.');
+  $('sumSub').innerHTML = `Mean score per model over the ${c.lv === 'country' ? 'national' : `${c.lv}`} forecasts it made at this horizon. <b>vs baseline</b> = the model’s mean score divided by the hub baseline’s, over the targets both forecast (n shared); below 1 is better than the baseline; “—” when the model shares no target with the baseline.` +
+    (baseHere ? '' : ` <b>The hub baseline has no scored forecasts ${c.h === 'joint' ? 'here' : 'at this horizon'}</b>${baseHs.length && c.h !== 'joint' ? ` (it has at horizon${baseHs.length > 1 ? 's' : ''} ${baseHs.join(', ')} for these rounds)` : ''}, so there is no comparison with it.`) +
+    ` n = number of ${nounit} forecasts scored; % of targets = n as a share of the ${nounit} targets any model forecast here.`;
   const cols = [
     { key: 'model', label: 'Model', get: r => r.model },
-    { key: 'n', label: 'n', get: r => r.n },
-    { key: 'share', label: '% of targets', get: r => r.share, pct: true, title: 'share of the scored targets at this level (those any model forecast) that the model forecast' },
     ...relCols.map(m => ({ key: `rel_${m}`, label: `${METRICS[m].label} vs baseline`, get: r => r[`rel_${m}`], rel: true, m })),
-    ...(hasBase && relCols.length ? [{ key: 'n_base', label: 'n shared', get: r => r.n_base }] : []),
+    { key: 'n_base', label: 'n shared', get: r => r.n_base },
     ...mets.map(m => ({ key: m, label: METRICS[m] ? METRICS[m].label : m, get: r => r[m], m, title: METRICS[m] && METRICS[m].long })),
+    { key: 'n', label: 'n', get: r => r.n },
+    { key: 'share', label: '% of targets', get: r => r.share, pct: true, title: 'share of the scored targets at this level and horizon (those any model forecast) that the model forecast' },
   ];
-  const st = E.sort.sum && cols.some(x => x.key === E.sort.sum.key) ? E.sort.sum : { key: relCols.length ? `rel_${relCols[0]}` : c.met, dir: 1 };
+  const st = E.sort.sum && cols.some(x => x.key === E.sort.sum.key) ? E.sort.sum : { key: baseHere && relCols.length ? `rel_${relCols[0]}` : c.met, dir: 1 };
   const col = cols.find(x => x.key === st.key) || cols[0];
   const rows = b.summary.slice().sort((r1, r2) => {
     if (col.key === 'model') return st.dir * modelLabel(r1.model).localeCompare(modelLabel(r2.model));
@@ -152,10 +156,14 @@ function renderHorizon() {
   // a chart needs at least two horizons (today the trend has only horizon 0)
   if (!b || !b.by_horizon || new Set(b.by_horizon.map(r => r.horizon)).size < 2) { card.classList.add('hidden'); return; }
   card.classList.remove('hidden');
-  const m = c.met, rows = b.by_horizon.filter(r => r[m] !== null && r[m] !== undefined);
+  const m = c.met, allRows = b.by_horizon.filter(r => r[m] !== null && r[m] !== undefined);
+  renderModelPicker([...new Set(allRows.map(r => r.model))]);
+  // the axis follows the models shown, so hiding an outlier rescales the chart
+  const rows = allRows.filter(r => !E.hidden.has(r.model));
+  if (!rows.length) { svg.setAttribute('height', 40); svg.innerHTML = '<text x="12" y="24">No model selected.</text>'; return; }
   $('hTitle').textContent = `${METRICS[m] ? METRICS[m].label : m} by horizon · ${LEVEL_LABEL[c.lv] || c.lv}`;
   $('hSub').textContent = 'Mean score per model at each horizon: weeks after the round’s reference week (0 = the reference week; negative = nowcasts of weeks already closed when the forecast was made). ' +
-    (METRICS[m] && METRICS[m].target !== undefined ? `The dashed line is the ideal value (${fmt(METRICS[m].target, m)}).` : 'Lower is better.') + ' Hover a point for the model and the number of forecasts; the shaded horizon is the one in the tables.';
+    (METRICS[m] && METRICS[m].target !== undefined ? `The dashed line is the ideal value (${fmt(METRICS[m].target, m)}).` : 'Lower is better.') + ' Hover a point for the model and the number of forecasts; the shaded horizon is the one in the tables. Click a model above the chart to hide or show it.';
   const W = svg.clientWidth || 800, H = 300, mL = 52, mR = 16, mT = 12, mB = 34;
   const hs = [...new Set(rows.map(r => r.horizon))].sort((a, z) => a - z);
   const x = h => mL + (hs.length > 1 ? (hs.indexOf(h) / (hs.length - 1)) : 0.5) * (W - mL - mR);
@@ -186,6 +194,25 @@ function renderHorizon() {
     el.addEventListener('mousemove', e => showTip(e, el.dataset.tip));
     el.addEventListener('mouseleave', hideTip);
   });
+}
+/** model chips above the chart: click one to show or hide it; All / None. The choice holds across endpoints,
+    levels and rounds (a model absent from a view just has no chip there). */
+function renderModelPicker(ids) {
+  const order = id => ({ ensemble: 0, baseline: 1 }[(E.scores.meta.models[id] || {}).kind] ?? 2);
+  ids.sort((a, z) => order(a) - order(z) || modelLabel(a).localeCompare(modelLabel(z)));
+  const el = $('hModels');
+  el.innerHTML = `<span class="lbl">Models in the chart:</span>` +
+    ids.map(id => `<button type="button" class="chip${E.hidden.has(id) ? ' off' : ''}" data-model="${esc(id)}" aria-pressed="${!E.hidden.has(id)}">${swatch(id)}${esc(modelLabel(id))}</button>`).join('') +
+    `<button type="button" class="linkbtn" data-all="1">All</button><button type="button" class="linkbtn" data-all="0">None</button>`;
+  el.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => {
+    const id = b.dataset.model;
+    if (E.hidden.has(id)) E.hidden.delete(id); else E.hidden.add(id);
+    renderHorizon();
+  }));
+  el.querySelectorAll('[data-all]').forEach(b => b.addEventListener('click', () => {
+    if (b.dataset.all === '1') ids.forEach(id => E.hidden.delete(id)); else ids.forEach(id => E.hidden.add(id));
+    renderHorizon();
+  }));
 }
 function niceTicks(lo, hi, n) {
   const span = hi - lo, step0 = span / n, mag = Math.pow(10, Math.floor(Math.log10(step0)));
