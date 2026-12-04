@@ -169,48 +169,6 @@ cases view; everything else is the Rt view's own:
 The view and the Rt ticks are remembered per browser and in copied links (`?view=rt`,
 `?rtmodels=TEAM-model,…` or `none`, `?rtmapmodel=`).
 
-## Forecast evaluation (`evaluation.html`, not linked yet)
-
-A separate page scores the case forecasts (`wk inc confirmed cases`). It is reached only by its URL (`/evaluation.html`,
-`/preview/evaluation.html`) and is English only until it is linked from the dashboard.
-
-- **Truth and cutoff.** Scores use the **latest** target-data release. A week is scored only when it ends at least
-  4 weeks before that release's last closed week (release of 29 Nov → last closed week 28 Nov → weeks ending on or
-  before 31 Oct). Every round with such a week is scored, so later rounds contribute their nowcasts of old weeks
-  (negative horizons).
-- **Models.** Every team model, the hub baseline (`BDBVHub-baseline`, `designated_model: false`, not shown on the
-  dashboard; `EVAL_BASELINE` overrides the id) and the dashboard ensemble (the linear pool of the round's model
-  trajectories where at least `ENSEMBLE_MIN_MODELS` models gave the location; a member's rows only count for the weeks
-  it submitted). A hub ensemble, if one submits, is scored as a model of its own.
-- **Endpoints and scores** ([scoringutils](https://epiforecasts.io/scoringutils/) ≥ 2.1.0):
-  - weekly incidence: trajectories → the hub's 23 quantiles → WIS (over-/under-prediction, dispersion), bias,
-    absolute error of the median, 50% and 95% interval coverage;
-  - weekly incidence jointly over weeks: energy score of whole trajectories over the round's scored weeks that every
-    model forecasting the location covered (same week set for all models of a round and location);
-  - P(≥1 case) in a week: Brier and log score;
-  - trend (decrease < stable < increase, the dashboard's ±10% rule against each trajectory's own week R−7; observed
-    category from the release used): ranked probability score and log score, horizons 0–3 whose week is scored.
-  Probabilities are clamped to [0.005, 0.995] before log scores.
-- **Levels are never pooled.** Summaries are per level (country, province, health zone) and per subset (all scored
-  rounds, or one round): mean score per model with n, by horizon, and by location (provinces and health zones).
-- **vs baseline** = the model's mean score divided by the baseline's over the targets both forecast (scoringutils
-  pairwise comparison, the row compared against the baseline), with the number of shared targets; "—" for a model
-  sharing no target with the baseline or when the baseline's mean there is 0.
-
-Pipeline: `pipeline/evaluate.py` (run after `build.py`) writes the inputs (gzipped CSVs) to a working directory and
-runs `pipeline/evaluate.R`, which writes `data/eval/scores.json`; the file is replaced only when the whole run
-succeeds. The Action installs R and scoringutils (RSPM binaries) only when main or the preview branch has
-`pipeline/evaluate.R`, and evaluates main and the preview branch fail-soft: an evaluation failure never blocks the
-dashboard, and the page says when its scores are older than the dashboard's data. Locally:
-
-```sh
-Rscript -e 'install.packages(c("scoringutils", "data.table", "jsonlite"))'
-.venv/bin/python pipeline/build.py && .venv/bin/python pipeline/evaluate.py   # EVAL_WORK=dir keeps the inputs
-```
-
-The preview gate (`assets/gate.js`) is shared by both pages; `scripts/assemble-site.sh` copies `evaluation.html` into
-the root and `/preview/` when the checkout has it.
-
 ## Panel layout
 
 Drag the gutter between the charts and the map, or between the two charts, to resize the panels
