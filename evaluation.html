@@ -29,7 +29,8 @@
     <div class="ctrl"><label for="epSel">Endpoint</label><select id="epSel"></select></div>
     <div class="ctrl"><label for="lvSel">Level</label><select id="lvSel"></select></div>
     <div class="ctrl"><label for="subSel">Rounds</label><select id="subSel"></select></div>
-    <div class="ctrl"><label for="hSel">Horizon</label><select id="hSel" title="Weeks after the round’s reference week; scores are never averaged across horizons"></select></div>
+    <div class="ctrl"><label for="hBtn">Horizons</label><div class="dd" id="hDD"><button class="linkbtn ddarrow" id="hBtn" type="button" aria-haspopup="true" aria-expanded="false">0 ▾</button><div class="ddpanel" id="hPanel"></div></div></div>
+    <div class="ctrl hidden" id="locDD"><label for="locBtn">Locations</label><div class="dd"><button class="linkbtn ddarrow" id="locBtn" type="button" aria-haspopup="true" aria-expanded="false">All ▾</button><div class="ddpanel" id="locPanel"></div></div></div>
     <div class="ctrl"><label for="metSel">Score</label><select id="metSel"></select></div>
   </div>
 </header>
@@ -71,6 +72,7 @@
 <div class="tt" id="tt"></div>
 <script src="assets/palette.js?v=dev"></script>
 <script src="assets/gate.js?v=dev"></script>
+<script src="assets/evalagg.js?v=dev"></script>
 <script src="assets/evaluation.js?v=dev"></script>
 </body>
 </html>

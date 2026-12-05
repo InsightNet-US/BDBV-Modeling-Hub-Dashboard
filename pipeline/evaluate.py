@@ -38,6 +38,7 @@ from summarize import (_complete_rows, _trend_pairs, _trend_pct, d, iso, last_co
 
 BASELINE_ID = os.environ.get("EVAL_BASELINE", "BDBVHub-baseline")
 SCORE_LAG_WEEKS = 4
+EVAL_FORMAT = 2   # layout of data/eval (2: per-target scores per endpoint and level); the page checks it
 LEVELS = ("country", "province", "health zone")
 TREND_LABELS = ("decrease", "stable", "increase")
 
@@ -84,6 +85,9 @@ def export(hub: Path, work: Path) -> dict | None:
     locs = hub_io.read_locations(hub)
     level = dict(zip(locs["location"], locs["location_type"]))
     names = dict(zip(locs["location"], locs["location_name"]))
+    # a health zone's province (locations.csv gives the parent's name), for the page's location picker
+    prov_code = {n: c for c, n, t in zip(locs["location"], locs["location_name"], locs["location_type"]) if t == "province"}
+    parent = {c: prov_code.get(p) for c, p in zip(locs["location"], locs.get("parent", [""] * len(locs)))}
     allowed = set(hub_io.read_round_config(hub).locations)
     target = hub_io.read_target_data(hub)
     target = target[target["location"].isin(allowed)]
@@ -211,10 +215,24 @@ def export(hub: Path, work: Path) -> dict | None:
         "as_of": latest, "last_closed_week": last_complete_week(latest), "cutoff": cut,
         "lag_weeks": SCORE_LAG_WEEKS, "rounds": sorted(mats), "baseline": BASELINE_ID, "ensemble": ens_id,
         "models": {m: model_meta(m) for m in sorted(models_scored)},
-        "locations": {l: {"name": names.get(l, l), "level": level.get(l)} for l in sorted(allowed)
+        "locations": {l: {"name": names.get(l, l), "level": level.get(l),
+                          **({"parent": parent[l]} if level.get(l) == "health zone" and parent.get(l) else {})}
+                      for l in sorted(allowed)
                       if level.get(l) in LEVELS},
         "trend_threshold": config.TREND_THRESHOLD, "levels": list(LEVELS),
     }
+
+
+def drop_old_format(scores: Path) -> None:
+    """Remove a data/eval written in an older layout, which the current page cannot read (it then shows
+    that the scores are being rebuilt)."""
+    try:
+        fmt = json.loads(scores.read_text()).get("meta", {}).get("format")
+    except (OSError, ValueError):
+        return
+    if fmt != EVAL_FORMAT:
+        shutil.rmtree(scores.parent, ignore_errors=True)
+        print(f"evaluation: removed {scores.parent} (format {fmt}, page expects {EVAL_FORMAT})")
 
 
 def main() -> int:
@@ -228,6 +246,7 @@ def main() -> int:
         return 0
     info = hub_io.describe(hub)
     meta["hub"] = {"repo": config.HUB_REPO, "commit": info.commit}
+    meta["format"] = EVAL_FORMAT
     meta["generated_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     (work / "meta.json").write_text(json.dumps(meta))
     tmp_out = work / "eval"
@@ -235,6 +254,7 @@ def main() -> int:
     r = subprocess.run(["Rscript", str(Path(__file__).with_name("evaluate.R")), str(work), str(tmp_out)])
     if r.returncode != 0 or not (tmp_out / "scores.json").exists():
         print("evaluation: R scoring failed; previous scores kept")
+        drop_old_format(out)
         return 1
     # swap the whole folder in (the page reads scores.json and the per-endpoint files together)
     out_dir = out.parent

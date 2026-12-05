@@ -2,6 +2,7 @@
 import csv
 import gzip
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -155,26 +156,51 @@ def test_r_scoring_on_the_tiny_hub(tmp_path, monkeypatch):
     out = work / "eval"
     subprocess.run(["Rscript", str(Path(__file__).resolve().parents[1] / "evaluate.R"), str(work), str(out)], check=True)
     idx = json.loads((out / "scores.json").read_text())
-    assert idx["endpoints"]["energy"]["subsets"]["all"]["country"] == ["joint"]
-    assert idx["endpoints"]["incidence"]["subsets"]["all"]["country"] == ["-2", "-1", "0", "1", "2"]
-    inc = json.loads((out / "incidence" / "all.json").read_text())
-    assert set(inc) == {"country", "province"}               # levels kept apart
+    assert idx["meta"]["format"] == 2
+    assert idx["endpoints"]["energy"]["levels"]["country"]["horizons"] == []
+    assert idx["endpoints"]["incidence"]["levels"]["country"]["horizons"] == [-2, -1, 0, 1, 2]
+    # levels kept apart: one file each
+    assert set(idx["endpoints"]["incidence"]["levels"]) == {"country", "province"}
+    inc = json.loads((out / "incidence" / "country.json").read_text())
+    assert inc["locations"] == ["CD"]
     ql = np.array(idx["meta"]["quantile_levels"])
+    ranges = idx["meta"]["ranges"]
+    c = inc["cols"]
+
+    def row(model, week):
+        for i in range(len(c["m"])):
+            if inc["models"][c["m"][i]] == model and inc["weeks"][c["w"][i]] == week:
+                return i
+        return None
 
     def wis(y, traj):
         q = np.quantile(traj, ql)
         return float(np.sum(((y < q) - ql) * (q - y)) / ((len(ql) - 1) / 2 + 0.5))
-    # horizons kept apart: each horizon's table scores only that week (R = 10-17; observed 10 + week index)
+    # one row per target, scored against that week (R = 10-17; observed 10 + week index)
     for h, w in ((-2, "2026-10-03"), (0, "2026-10-17"), (2, "2026-10-31")):
-        summ = {r["model"]: r for r in inc["country"]["horizons"][str(h)]["summary"]}
+        i = row("A-one", w)
         y = 10.0 + WEEKS.index(w)
-        assert summ["A-one"]["n"] == 1
-        assert summ["A-one"]["wis"] == pytest.approx(wis(y, [12.0, 13.0, 14.0]), rel=1e-3)
+        assert c["h"][i] == h
+        assert c["wis"][i] == pytest.approx(wis(y, [12.0, 13.0, 14.0]), rel=1e-3)
         if h >= 0:   # the baseline starts at 10-17
-            assert summ["Hub-base"]["rel_wis"] == 1
-            assert summ["A-one"]["rel_wis"] == pytest.approx(wis(y, [12.0, 13.0, 14.0]) / wis(y, [10.0, 11.0, 12.0]), rel=1e-3)
-            assert summ["A-one"]["share"] == pytest.approx(1 / 1)   # one target (CD, that week); every model has it
+            assert c["wis"][row("Hub-base", w)] == pytest.approx(wis(y, [10.0, 11.0, 12.0]), rel=1e-3)
         else:
-            assert "Hub-base" not in summ
-    assert json.loads((out / "energy" / "all.json").read_text())["country"]["horizons"]["joint"]["summary"]
-    assert json.loads((out / "trend" / "all.json").read_text())["country"]["horizons"]["0"]["summary"]
+            assert row("Hub-base", w) is None
+        # coverage bits: set exactly when y lies in the central interval of that width (width 0: the median)
+        q = np.quantile([12.0, 13.0, 14.0], ql)
+        for b, r in enumerate(ranges):
+            lo, hi = (q[list(ql).index(0.5)],) * 2 if r == 0 else (
+                q[np.argmin(abs(ql - (1 - r / 100) / 2))], q[np.argmin(abs(ql - (1 + r / 100) / 2))])
+            assert bool((c["cov"][i] >> b) & 1) == bool(lo <= y <= hi), (w, r)
+    en = json.loads((out / "energy" / "country.json").read_text())
+    assert en["cols"]["energy_score"] and "h" not in en["cols"]
+    assert json.loads((out / "trend" / "country.json").read_text())["cols"]["rps"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node not available")
+def test_eval_agg_node():
+    """the page's aggregation (assets/evalagg.js), tested with node's test runner"""
+    import subprocess
+    test = Path(__file__).with_name("eval_agg.test.mjs")
+    r = subprocess.run(["node", "--test", str(test)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr

@@ -1,11 +1,11 @@
 # Score the cases forecasts exported by pipeline/evaluate.py with scoringutils (>= 2.1.0).
 # usage: Rscript pipeline/evaluate.R <work dir> <output dir>
-# Output: <output dir>/scores.json (meta, and per endpoint its metrics and the subsets, levels and horizons
-# scored) and <output dir>/<endpoint>/<subset>.json (per level: by_horizon rows for the chart, and per
-# horizon the summary and by-location tables), so the page loads only what it shows.
+# Output (format 2): <output dir>/scores.json (meta, and per endpoint its metrics and, per level, the file,
+# horizons and rounds scored) and <output dir>/<endpoint>/<level>.json: one row per scored target (model x
+# round x location x week/horizon) in columnar form. The page averages these rows over the rounds, horizons
+# and locations the viewer ticks (and compares with the baseline over shared targets), always within one
+# geographic level (country, province, health zone): levels are kept in separate files.
 # Inputs in <work dir>: meta.json, samples.csv.gz, joint.csv.gz, binary.csv.gz, trend.csv.gz.
-# Geographic levels are never pooled: every summary is made within one level (country, province,
-# health zone). Summaries are made over all scored rounds ("all") and per round.
 suppressPackageStartupMessages({
   library(scoringutils)
   library(data.table)
@@ -24,6 +24,10 @@ QL <- c(0.01, 0.025, seq(0.05, 0.95, by = 0.05), 0.975, 0.99)
 
 rd <- function(name) fread(cmd = paste("gzip -dc", shQuote(file.path(work, name))), colClasses = list(character = c("round", "location")))
 
+# central interval widths of the coverage plot (those the 23 quantile levels give); bit i-1 of a target's
+# `cov` is set when the observation lies inside the RANGES[i]% interval (width 0: equal to the median)
+RANGES <- c(0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 95, 98)
+
 # ---------------------------------------------------------------- scoring
 score_incidence <- function() {
   s <- rd("samples.csv.gz")
@@ -33,30 +37,16 @@ score_incidence <- function() {
   fq <- as_forecast_quantile(fs, probs = QL)
   rm(s, fs); invisible(gc())
   m <- get_metrics(fq)
-  m <- m[c("wis", "overprediction", "underprediction", "dispersion", "bias", "interval_coverage_50", "ae_median")]
-  m$interval_coverage_95 <- function(observed, predicted, quantile_level) {
-    interval_coverage(observed, predicted, quantile_level, interval_range = 95)
-  }
+  m <- m[c("wis", "overprediction", "underprediction", "dispersion", "bias", "ae_median")]
+  for (r in RANGES) m[[paste0("cov_", r)]] <- local({
+    rr <- r
+    function(observed, predicted, quantile_level) interval_coverage(observed, predicted, quantile_level, interval_range = rr)
+  })
   sc <- as.data.table(score(fq, metrics = m))
-  # interval coverage at every central interval the quantiles give (0, 10, ..., 90, 95, 98%), for the
-  # coverage plot: per model, level and horizon, over all scored rounds and per round
-  keep <- c("model", "level", "horizon", "interval_range", "interval_coverage")
-  cov_all <- as.data.table(get_coverage(fq, by = c("model", "level", "horizon")))[, ..keep]
-  cov_rd <- as.data.table(get_coverage(fq, by = c("model", "round", "level", "horizon")))[, c("round", keep), with = FALSE]
-  attr(sc, "coverage") <- list(all = cov_all, by_round = cov_rd)
+  cc <- paste0("cov_", RANGES)
+  sc[, cov := as.integer(Reduce(`+`, Map(function(col, i) as.integer(get(col)) * 2L^(i - 1L), cc, seq_along(cc))))]
+  sc[, (cc) := NULL]
   sc
-}
-
-# attach the coverage rows to an endpoint's per-horizon tables
-attach_coverage <- function(subsets, cov) {
-  for (sub in names(subsets)) {
-    cv <- if (sub == "all") cov$all else cov$by_round[round == sub]
-    for (lv in names(subsets[[sub]])) for (h in names(subsets[[sub]][[lv]]$horizons)) {
-      x <- unique(cv[level == lv & horizon == as.integer(h), .(model, interval_range, interval_coverage)])
-      subsets[[sub]][[lv]]$horizons[[h]]$coverage <- x
-    }
-  }
-  subsets
 }
 
 score_energy <- function() {
@@ -65,9 +55,7 @@ score_energy <- function() {
   j[, target_end_date := as.character(target_end_date)]
   fm <- as_forecast_multivariate_sample(j, forecast_unit = c("model", "round", "location", "level", "target_end_date"),
                                         joint_across = "target_end_date")
-  sc <- as.data.table(score(fm))
-  sc[, horizon := NA_integer_]
-  sc
+  as.data.table(score(fm))
 }
 
 score_binary <- function() {
@@ -92,75 +80,22 @@ score_trend <- function() {
   as.data.table(score(fo))
 }
 
-# ---------------------------------------------------------------- summaries
-# Score relative to the baseline: the ratio of the model's mean score to the baseline's mean score over the
-# targets both forecast (scoringutils pairwise comparison, the row compared against the baseline), within
-# one level and subset. NA for a model with no target in common with the baseline or when the baseline's
-# mean is 0 there (a ratio is then undefined).
-rel_skill <- function(sc, metric) {
-  if (!(baseline %in% sc$model) || uniqueN(sc$model) < 2) return(NULL)
-  pw <- tryCatch(get_pairwise_comparisons(sc, compare = "model", metric = metric, baseline = baseline),
-                 error = function(e) { message("pairwise ", metric, ": ", conditionMessage(e)); NULL })
-  if (is.null(pw)) return(NULL)
-  r <- as.data.table(pw)[compare_against == baseline, .(model, rel = mean_scores_ratio)]
-  r[!is.finite(rel), rel := NA_real_]
-  setnames(r, "rel", paste0("rel_", metric))
-  r
-}
-
-# number of targets each model shares with the baseline
-overlap_n <- function(sc, unit) {
-  if (!(baseline %in% sc$model)) return(NULL)
-  b <- unique(sc[model == baseline, ..unit])
-  sc[b, on = unit, nomatch = 0][, .(n_base = .N), by = model]
-}
-
-mean_by <- function(sc, metrics, by) {
-  sc[, c(list(n = .N), lapply(.SD, function(x) mean(x, na.rm = TRUE))), by = by, .SDcols = metrics]
-}
-
-# one table of a level: mean score per model (n, share of the targets, vs baseline) and per location
-summary_table <- function(x, metrics, headline, unit, lv) {
-  summ <- mean_by(x, metrics, "model")
-  # share of the scored targets (any model's, at this level, subset and horizon) that the model forecast
-  summ[, share := n / nrow(unique(x[, ..unit]))]
-  for (hm in headline) {
-    rs <- rel_skill(x, hm)
-    if (!is.null(rs)) summ <- merge(summ, rs, by = "model", all.x = TRUE)
+# ---------------------------------------------------------------- per-target tables
+# One level's rows in columnar form: models / rounds / locations / weeks as lookup lists, and per row their
+# 0-based indices (m, r, l, w), the horizon h and each score column (4 significant digits, null = NA).
+columnar <- function(x, cols) {
+  idx <- function(v, lv) match(v, lv) - 1L
+  models <- sort(unique(x$model)); rounds <- sort(unique(x$round)); locs <- sort(unique(x$location))
+  out <- list(models = models, rounds = rounds, locations = locs)
+  cl <- list(m = idx(x$model, models), r = idx(x$round, rounds), l = idx(x$location, locs))
+  if ("target_end_date" %in% names(x)) {
+    out$weeks <- sort(unique(x$target_end_date))
+    cl$w <- idx(x$target_end_date, out$weeks)
   }
-  ov <- overlap_n(x, unit)
-  if (!is.null(ov)) {
-    summ <- merge(summ, ov, by = "model", all.x = TRUE)
-    for (cc in grep("^rel_", names(summ), value = TRUE)) summ[is.na(n_base), (cc) := NA_real_]
-  }
-  byloc <- if (lv == "country") NULL else mean_by(x, metrics, c("model", "location"))
-  list(summary = summ, by_location = byloc)
-}
-
-# Summaries never pool levels or horizons: per subset (all scored rounds, or one round), per level, per
-# horizon ("joint" for the energy score, which scores whole trajectories over the round's weeks).
-summarise_endpoint <- function(sc, metrics, headline, unit) {
-  if (is.null(sc) || !nrow(sc)) return(NULL)
-  subsets <- c("all", sort(unique(sc$round)))
-  joint <- all(is.na(sc$horizon))
-  res <- list()
-  for (sub in subsets) {
-    ss <- if (sub == "all") sc else sc[round == sub]
-    lv_out <- list()
-    for (lv in unique(ss$level)) {
-      x <- ss[level == lv]
-      hz <- list()
-      if (joint) {
-        hz[["joint"]] <- summary_table(x, metrics, headline, unit, lv)
-      } else {
-        for (h in sort(unique(x$horizon))) hz[[as.character(h)]] <- summary_table(x[horizon == h], metrics, headline, unit, lv)
-      }
-      byh <- if (joint) NULL else mean_by(x, metrics, c("model", "horizon"))
-      lv_out[[lv]] <- list(by_horizon = byh, horizons = hz)
-    }
-    res[[sub]] <- lv_out
-  }
-  res
+  if ("horizon" %in% names(x)) cl$h <- as.integer(x$horizon)
+  for (cc in cols) cl[[cc]] <- if (is.integer(x[[cc]])) x[[cc]] else signif(as.numeric(x[[cc]]), 4)
+  out$cols <- cl
+  out
 }
 
 # ---------------------------------------------------------------- run
@@ -169,40 +104,40 @@ out <- list(meta = meta)
 out$meta$scoringutils <- as.character(packageVersion("scoringutils"))
 out$meta$prob_floor <- P_FLOOR
 out$meta$quantile_levels <- QL
-
-inc <- score_incidence()
-inc_m <- c("wis", "overprediction", "underprediction", "dispersion", "bias",
-           "interval_coverage_50", "interval_coverage_95", "ae_median")
-inc_cov <- attr(inc, "coverage")
-out$endpoints$incidence <- list(metrics = inc_m, headline = list("wis"),
-  subsets = attach_coverage(summarise_endpoint(inc, inc_m, "wis", c("round", "location", "level", "target_end_date", "horizon")), inc_cov))
-rm(inc); invisible(gc())
-
-en <- score_energy()
-out$endpoints$energy <- list(metrics = list("energy_score"), headline = list("energy_score"),
-  subsets = summarise_endpoint(en, "energy_score", "energy_score", c("round", "location", "level")))
-
-bi <- score_binary()
-out$endpoints$presence <- list(metrics = c("brier_score", "log_score"), headline = list("brier_score"),
-  subsets = summarise_endpoint(bi, c("brier_score", "log_score"), c("brier_score", "log_score"),
-                               c("round", "location", "level", "target_end_date", "horizon")))
-
-tr <- score_trend()
-out$endpoints$trend <- list(metrics = c("rps", "log_score"), headline = list("rps"),
-  subsets = summarise_endpoint(tr, c("rps", "log_score"), c("rps", "log_score"),
-                               c("round", "location", "level", "horizon")))
-
+out$meta$format <- 2L
+out$meta$ranges <- RANGES
+EP <- list(
+  incidence = list(score = score_incidence, cols = c("wis", "overprediction", "underprediction", "dispersion", "bias", "ae_median", "cov"),
+                   metrics = c("wis", "overprediction", "underprediction", "dispersion", "bias",
+                               "interval_coverage_50", "interval_coverage_95", "ae_median"), headline = list("wis")),
+  energy = list(score = score_energy, cols = "energy_score", metrics = list("energy_score"), headline = list("energy_score")),
+  presence = list(score = score_binary, cols = c("brier_score", "log_score"), metrics = c("brier_score", "log_score"),
+                  headline = c("brier_score", "log_score")),
+  trend = list(score = score_trend, cols = c("rps", "log_score"), metrics = c("rps", "log_score"), headline = c("rps", "log_score"))
+)
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
-wj <- function(obj, path) writeLines(toJSON(obj, auto_unbox = TRUE, digits = 4, na = "null", null = "null",
+# digits = I(4): significant digits (plain 4 would round small health-zone scores to 0)
+wj <- function(obj, path) writeLines(toJSON(obj, auto_unbox = TRUE, digits = I(4), na = "null", null = "null",
                                             dataframe = "rows"), path)
+
 index <- list(meta = out$meta, endpoints = list())
-for (ep in names(out$endpoints)) {
-  e <- out$endpoints[[ep]]
-  if (is.null(e$subsets)) next
+slug <- function(lv) gsub("[^a-z0-9]+", "-", tolower(lv))
+for (ep in names(EP)) {
+  e <- EP[[ep]]
+  sc <- e$score()
+  if (is.null(sc) || !nrow(sc)) next
   dir.create(file.path(out_dir, ep), showWarnings = FALSE)
-  index$endpoints[[ep]] <- list(metrics = e$metrics, headline = e$headline,
-    subsets = lapply(e$subsets, function(s) lapply(s, function(l) as.list(names(l$horizons)))))
-  for (sub in names(e$subsets)) wj(e$subsets[[sub]], file.path(out_dir, ep, paste0(sub, ".json")))
+  lvs <- list()
+  for (lv in intersect(unlist(meta$levels), unique(sc$level))) {
+    x <- sc[level == lv]
+    f <- file.path(ep, paste0(slug(lv), ".json"))
+    # no auto-unboxing here: every entry is an array, even with a single row
+    writeLines(toJSON(columnar(x, e$cols), digits = I(4), na = "null"), file.path(out_dir, f))
+    lvs[[lv]] <- list(file = f, rounds = as.list(sort(unique(x$round))),
+                      horizons = if ("horizon" %in% names(x)) as.list(sort(unique(as.integer(x$horizon)))) else list())
+  }
+  index$endpoints[[ep]] <- list(metrics = e$metrics, headline = e$headline, levels = lvs)
+  rm(sc); invisible(gc())
 }
 wj(index, file.path(out_dir, "scores.json"))
 message(sprintf("scores written in %.0f s", as.numeric(difftime(Sys.time(), t0, units = "secs"))))
