@@ -41,3 +41,16 @@ body.evalpage header h1{white-space:normal}
   .evalmain{padding:10px 16px 30px}
   header .toolbar{gap:10px}
 }
+/* horizon and location pickers (dropdowns of checkboxes; .dd / .ddpanel from style.css) */
+.ctrl .linkbtn.ddarrow{font:inherit;font-size:13px;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:3px 8px;cursor:pointer;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ctrl .linkbtn.ddarrow:disabled{opacity:.55;cursor:default}
+.ddpanel .ddnote{font-size:11px;color:var(--muted);padding:2px 6px 4px}
+.ddpanel .ddlinks{display:flex;gap:6px;padding:2px 4px 4px;border-bottom:1px solid var(--line);margin-bottom:3px}
+.ddpanel .ddlinks .linkbtn{font:inherit;font-size:12px;background:none;border:0;color:var(--accent);cursor:pointer;padding:2px 4px}
+#locPanel{min-width:240px}
+#locPanel .locsearch{font:inherit;font-size:12px;width:100%;box-sizing:border-box;padding:4px 6px;margin-bottom:4px;border:1px solid var(--line);border-radius:5px}
+#locPanel .loclist{max-height:340px;overflow-y:auto}
+#locPanel label.nodata{color:var(--muted)}
+#locPanel label.grp{font-weight:700;border-top:1px solid var(--line);border-radius:0;margin-top:2px}
+#locPanel .locgroup label:not(.grp){padding-left:20px}
+#locPanel .hidden{display:none}

@@ -191,22 +191,29 @@ A separate page scores the case forecasts (`wk inc confirmed cases`). It is reac
   - trend (decrease < stable < increase, the dashboard's ±10% rule against each trajectory's own week R−7; observed
     category from the release used): ranked probability score and log score, horizons 0–3 whose week is scored.
   Probabilities are clamped to [0.005, 0.995] before log scores.
-- **Levels and horizons are never pooled.** Every table is for one level (country, province, health zone), one
-  horizon (weeks after the round's reference week; negative = nowcasts; the energy score is joint over the weeks)
-  and one subset (all scored rounds, or one round): mean score per model with n and the share of the targets any
-  model forecast there, plus a by-location table (provinces and health zones). A chart shows every horizon side by
+- **Levels are never pooled.** Every table is for one level (country, province, health zone) and one subset (all
+  scored rounds, or one round): mean score per model with n and the share of the targets any model forecast there,
+  plus a by-location table (provinces and health zones). By default it is also one horizon (weeks after the round's
+  reference week; negative = nowcasts; the energy score is joint over the weeks); ticking several horizons pools
+  them into one mean, and the page says so. Ticking provinces or health zones (searchable; health zones grouped
+  by province) recomputes every table and chart over just those locations. A chart shows every horizon side by
   side.
   For weekly incidence an interval-coverage plot shows, per model, the share of observations inside each central
-  interval (0, 10, …, 90, 95, 98%) against its nominal width (scoringutils `get_coverage`). Model chips above the
-  charts pick the models drawn.
+  interval (0, 10, …, 90, 95, 98%) against its nominal width. Model chips above the
+  charts pick the models drawn. The view is kept in the address (`endpoint`, `level`, `round`, `h`, and `loc`
+  when 30 or fewer locations are ticked).
 - **vs baseline** = the model's mean score divided by the baseline's over the targets both forecast (scoringutils
   pairwise comparison, the row compared against the baseline), with the number of shared targets; "—" for a model
-  sharing no target with the baseline or when the baseline's mean there is 0.
+  sharing no target with the baseline or when the baseline's mean there is 0. The page computes it from the
+  per-target scores (`assets/evalagg.js`, tested with node against hand values; it matches
+  `get_pairwise_comparisons`' `mean_scores_ratio`).
 
 Pipeline: `pipeline/evaluate.py` (run after `build.py`) writes the inputs (gzipped CSVs) to a working directory and
-runs `pipeline/evaluate.R`, which writes `data/eval/` (`scores.json`: meta and what was scored;
-`<endpoint>/<subset>.json`: the tables, loaded by the page as needed); the folder is replaced only when the whole
-run succeeds. The Action installs R and scoringutils (RSPM binaries) only when main or the preview branch has
+runs `pipeline/evaluate.R`, which writes `data/eval/` (format 2: `scores.json`, meta and what was scored;
+`<endpoint>/<level>.json`, one row per scored target in columnar form with the scores and, for weekly incidence,
+a bitmask of the central intervals that hold the observation; loaded by the page as needed, about 2.4 MB in all
+and growing by roughly 0.4 MB a round); the folder is replaced only when the whole run succeeds, and a folder in
+an older format is removed when the run fails (the page then says the scores are being rebuilt). The Action installs R and scoringutils (RSPM binaries) only when main or the preview branch has
 `pipeline/evaluate.R`, and evaluates main and the preview branch fail-soft: an evaluation failure never blocks the
 dashboard, and the page says when its scores are older than the dashboard's data. Locally:
 
