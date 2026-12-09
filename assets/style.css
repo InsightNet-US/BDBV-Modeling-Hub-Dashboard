@@ -240,3 +240,6 @@ footer .spacer{flex:1}
   .grid.no-left{grid-template-rows:520px}
   header{padding:10px 16px}
 }
+/* footnote for the * after "confirmed cases" (Cases view only; the Rt view has no asterisk) */
+.footinfo .casesnote{flex-basis:100%}
+body.view-rt .footinfo .casesnote{display:none}

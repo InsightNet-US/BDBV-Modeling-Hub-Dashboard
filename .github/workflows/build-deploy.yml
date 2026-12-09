@@ -52,6 +52,10 @@ jobs:
       ENSEMBLE_MODEL_ID: ${{ vars.ENSEMBLE_MODEL_ID }}
       # hub | auto | dashboard (empty = auto); see README, Ensemble
       ENSEMBLE_SOURCE: ${{ vars.ENSEMBLE_SOURCE }}
+      # pages published on the live site (space-separated). The preview copy gets every page its branch has.
+      # evaluation.html stays preview-only until it is linked from the dashboard: to publish it live, add
+      # it here (main then also scores the forecasts for it).
+      LIVE_PAGES: index.html
     steps:
       - uses: actions/checkout@v4
         with:
@@ -129,7 +133,8 @@ jobs:
         id: evalneed
         run: |
           need=false
-          [ -f pipeline/evaluate.R ] && need=true
+          # main scores only when its evaluation page is published live
+          [ -f pipeline/evaluate.R ] && [[ " $LIVE_PAGES " == *" evaluation.html "* ]] && need=true
           [ -f _pv/pipeline/evaluate.R ] && need=true
           echo "need=$need" >> "$GITHUB_OUTPUT"; echo "R needed: $need"
 
@@ -151,7 +156,7 @@ jobs:
             any::jsonlite
 
       - name: Evaluate forecasts (data/eval/scores.json)
-        if: hashFiles('pipeline/evaluate.R') != '' && steps.rdeps.outcome == 'success'
+        if: hashFiles('pipeline/evaluate.R') != '' && contains(format(' {0} ', env.LIVE_PAGES), ' evaluation.html ') && steps.rdeps.outcome == 'success'
         continue-on-error: true
         timeout-minutes: 15
         run: python pipeline/evaluate.py

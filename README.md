@@ -223,7 +223,10 @@ Rscript -e 'install.packages(c("scoringutils", "data.table", "jsonlite"))'
 ```
 
 The preview gate (`assets/gate.js`) is shared by both pages; `scripts/assemble-site.sh` copies `evaluation.html` into
-the root and `/preview/` when the checkout has it.
+`/preview/` when the preview branch has it. The live root publishes only the pages listed in `LIVE_PAGES` in
+`.github/workflows/build-deploy.yml` (today `index.html`): the evaluation page stays preview-only, and main does
+not score forecasts, until `evaluation.html` is added there (with a link from the dashboard and the French
+text).
 
 ## Panel layout
 
