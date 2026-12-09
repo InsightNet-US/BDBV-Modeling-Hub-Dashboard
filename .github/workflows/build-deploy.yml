@@ -2,7 +2,10 @@ name: Build data and deploy to GitHub Pages
 
 on:
   schedule:
-    - cron: "0 6 * * *"        # daily 06:00 UTC: after the Monday 5 pm ET target-data release and any merged submissions
+    - cron: "0 6 * * *"               # daily full build (6am UTC)
+    - cron: "*/15 0-5,7-23 * * 2"     # partial or no build (poll hub repo) every 15 minutes on Tuesdays
+    - cron: "15,30,45 6 * * 2"        # Tuesday poll accomodations for the 6am UTC hour)
+    - cron: "0 0-5,7-23 * * 0,1,3-6"  # hourly partial builds all non-Tuesday days
   workflow_dispatch:
     inputs:
       hub_branch:
@@ -15,13 +18,10 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-  issues: write
 
 concurrency:
   group: build-deploy
-  cancel-in-progress: false
+  queue: max # keep the daily full build queued if a later poll arrives
 
 # Always runs from main (the Pages environment only deploys the default branch; a push to the preview
 # branch dispatches this workflow through preview-push.yml). Pushes are made with the DEPLOY_KEY secret
@@ -38,6 +38,14 @@ jobs:
     # second loop guard behind paths-ignore: never run for the Action's own data commits
     if: "github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'data: refresh from hub')"
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+      issues: write
+    outputs:
+      bundle: ${{ steps.plan.outputs.bundle }}
+      mode: ${{ steps.plan.outputs.mode }}
     env:
       HUB_BRANCH: ${{ github.event.inputs.hub_branch || 'main' }}
       HUB_DIR: ${{ github.workspace }}/hub
@@ -52,39 +60,77 @@ jobs:
                                                # build stale code and have its data commit rejected)
           ssh-key: ${{ secrets.DEPLOY_KEY }}   # pushes go over SSH with the deploy key
 
-      - name: Clone the hub (requested branch, falling back to main)
+      - name: Resolve the preview branch
+        id: pvref
         run: |
-          set -e
-          if ! git clone --depth 1 --branch "$HUB_BRANCH" https://github.com/InsightNet-US/BDBV-Modeling-Hub.git hub 2>/dev/null; then
-            echo "::warning::branch $HUB_BRANCH not found on the hub; using main"
-            git clone --depth 1 --branch main https://github.com/InsightNet-US/BDBV-Modeling-Hub.git hub
+          if ref=$(git ls-remote origin refs/heads/preview); then
+            echo "ref=${ref%%[[:space:]]*}" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=unknown" >> "$GITHUB_OUTPUT"
+            echo "::warning::Could not resolve preview; using main for /preview/."
           fi
-          echo "hub at $(git -C hub rev-parse --short HEAD) ($(git -C hub rev-parse --abbrev-ref HEAD))"
+
+      - name: Plan the build and fetch Hub data if needed
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIEW_REF: ${{ steps.pvref.outputs.ref }}
+          PREVIEW_PASSPHRASE: ${{ vars.PREVIEW_PASSPHRASE || vars.MOCK_PASSPHRASE || 'testme' }}
+          INCREMENTAL: ${{ github.event_name == 'schedule' && github.event.schedule != '0 6 * * *' }}
+        run: |
+          args=()
+          if [[ "$INCREMENTAL" == true ]]; then args+=(--incremental); fi
+          python3 scripts/plan-dashboard-build.py "${args[@]}"
 
       - uses: actions/setup-python@v5
+        if: steps.plan.outputs.mode != 'skip'
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: pipeline/requirements.txt
 
       - name: Install pipeline dependencies
+        if: steps.plan.outputs.mode != 'skip'
         run: pip install -r pipeline/requirements.txt
 
       - name: Run pipeline tests
+        if: steps.plan.outputs.mode != 'skip'
         run: python -m pytest pipeline/tests -q
 
       - name: Build data/
-        run: python pipeline/build.py
+        if: steps.plan.outputs.mode != 'skip'
+        env:
+          MODE: ${{ steps.plan.outputs.mode }}
+          ROUNDS: ${{ steps.plan.outputs.rounds }}
+        run: |
+          if [[ "$MODE" == partial ]]; then
+            rsync -a --delete "$RUNNER_TEMP/dashboard-base/data/" data/
+            read -r -a dates <<< "$ROUNDS"
+            python pipeline/build.py --rebuild-rounds "${dates[@]}"
+          else
+            python pipeline/build.py
+          fi
+
+      - name: Check out the preview branch
+        if: steps.plan.outputs.mode != 'skip' && steps.pvref.outputs.ref != '' && steps.pvref.outputs.ref != 'unknown'
+        id: pvcheckout
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.pvref.outputs.ref }}
+          path: _pv
+          persist-credentials: false
 
       # ---- forecast evaluation (evaluation.html; R + scoringutils). Fail-soft: an evaluation problem never
       # blocks the dashboard, and data/eval/scores.json is only replaced by a run that succeeds. R is set up
       # only when main or the preview branch has pipeline/evaluate.R.
       - name: Does main or the preview branch evaluate forecasts?
+        if: steps.plan.outputs.mode != 'skip'
         id: evalneed
         run: |
           need=false
           [ -f pipeline/evaluate.R ] && need=true
-          if git fetch -q --depth 1 origin preview 2>/dev/null && git cat-file -e FETCH_HEAD:pipeline/evaluate.R 2>/dev/null; then need=true; fi
+          [ -f _pv/pipeline/evaluate.R ] && need=true
           echo "need=$need" >> "$GITHUB_OUTPUT"; echo "R needed: $need"
 
       - uses: r-lib/actions/setup-r@v2
@@ -111,7 +157,7 @@ jobs:
         run: python pipeline/evaluate.py
 
       - name: Commit refreshed data
-        if: env.HUB_BRANCH == 'main'   # never commit another hub branch's data to main
+        if: steps.plan.outputs.mode != 'skip' && env.HUB_BRANCH == 'main'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -124,31 +170,29 @@ jobs:
           fi
 
       # ---- preview branch (fail-soft from here to the assembly) ----
-      - name: Look for the preview branch
-        id: pvref
-        run: |
-          if git ls-remote --exit-code --heads origin preview >/dev/null; then echo "exists=true" >> "$GITHUB_OUTPUT"; else
-            echo "exists=false" >> "$GITHUB_OUTPUT"; echo "::notice::no preview branch; /preview/ will be staged from main"; fi
-
-      - name: Check out the preview branch
-        if: steps.pvref.outputs.exists == 'true'
-        uses: actions/checkout@v4
-        with:
-          ref: preview
-          path: _pv
-
       - name: Build the preview branch (its tests and pipeline, same hub snapshot)
         id: pvbuild
-        if: steps.pvref.outputs.exists == 'true'
+        if: steps.pvcheckout.outcome == 'success'
         continue-on-error: true
         timeout-minutes: 15
+        env:
+          MODE: ${{ steps.plan.outputs.mode }}
+          ROUNDS: ${{ steps.plan.outputs.rounds }}
         run: |
           set -o pipefail
           {
             echo "preview branch at $(git -C _pv rev-parse --short HEAD)"
             pip install -q -r _pv/pipeline/requirements.txt
             grep -q 'name="bdbv-preview" content=""' _pv/index.html || { echo "index.html on the preview branch lacks the bdbv-preview marker"; exit 1; }
-            cd _pv && python -m pytest pipeline/tests -q && python pipeline/build.py
+            cd _pv
+            python -m pytest pipeline/tests -q
+            if [[ "$MODE" == partial ]] && grep -qF -- '--rebuild-rounds' pipeline/build.py; then
+              rsync -a --delete "$RUNNER_TEMP/dashboard-base/preview/data/" data/
+              read -r -a dates <<< "$ROUNDS"
+              python pipeline/build.py --rebuild-rounds "${dates[@]}"
+            else
+              python pipeline/build.py
+            fi
           } 2>&1 | tee "$GITHUB_WORKSPACE/preview-build.log"
 
       - name: Evaluate the preview branch's forecasts (fail-soft; the preview keeps the page's notice if not)
@@ -158,9 +202,10 @@ jobs:
         run: cd _pv && python pipeline/evaluate.py
 
       - name: Assemble site (live root + gated preview copy) and write preview/status.json
+        if: steps.plan.outputs.mode != 'skip'
         env:
           PREVIEW_PASSPHRASE: ${{ vars.PREVIEW_PASSPHRASE || vars.MOCK_PASSPHRASE || 'testme' }}
-          PV_EXISTS: ${{ steps.pvref.outputs.exists }}
+          PREVIEW_REF: ${{ steps.pvref.outputs.ref }}
           PV_OUTCOME: ${{ steps.pvbuild.outcome }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
@@ -173,7 +218,7 @@ jobs:
           else
             scripts/assemble-site.sh "$GITHUB_WORKSPACE/_site" "$root_sha"
             pv_sha=""
-            if [ "$PV_EXISTS" = "true" ]; then reason="build failed"; else reason="no preview branch"; fi
+            if [ -n "$PREVIEW_REF" ]; then reason="build failed"; else reason="no preview branch"; fi
           fi
           python3 - "$reason" "$pv_sha" "$RUN_URL" <<'EOF'
           import json, sys, datetime
@@ -185,6 +230,7 @@ jobs:
           echo "preview status: $(cat _site/preview/status.json)"
 
       - name: Alert on a failed preview build (issue labelled preview-build), or close the alert
+        if: steps.plan.outputs.mode != 'skip'
         # Best effort: a GitHub API hiccup here must not block the public deploy.
         continue-on-error: true
         env:
@@ -194,16 +240,51 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: scripts/preview-alert.sh
 
-      - uses: actions/upload-pages-artifact@v3
+      - name: Record the build inputs
+        if: steps.plan.outputs.mode != 'skip'
+        run: |
+          if [[ -n "$(find _site -type l -print -quit)" ]]; then
+            echo "::error::The Pages site contains a symlink. Pages packaging follows symlinks."
+            exit 1
+          fi
+          python - <<'STATE'
+          import json, os
+          from pathlib import Path
+          state_file = Path(os.environ["RUNNER_TEMP"]) / "dashboard-state.json"
+          state = json.loads(state_file.read_text())
+          state["preview_ok"] = json.loads(Path("_site/preview/status.json").read_text())["ok"]
+          state_file.write_text(json.dumps(state))
+          STATE
+
+      - uses: actions/upload-artifact@v4
+        if: steps.plan.outputs.mode != 'skip'
         with:
+          name: dashboard-state-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/dashboard-state.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.plan.outputs.mode != 'skip'
+        with:
+          name: ${{ steps.plan.outputs.bundle }}
           path: _site
+          retention-days: 7
 
   deploy:
+    name: deploy (${{ needs.build.outputs.bundle }})
     needs: build
+    if: needs.build.outputs.mode == 'full' || needs.build.outputs.mode == 'partial'
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ needs.build.outputs.bundle }}
