@@ -1,6 +1,7 @@
 """Build data/ from a hub checkout."""
 from __future__ import annotations
 
+import argparse
 import csv
 import json
 import re
@@ -257,7 +258,7 @@ def dashboard_ensemble_metadata() -> dict:
 
 
 # ---------------------------------------------------------------- main
-def main() -> int:
+def main(rebuild_rounds: set[str] | None = None) -> int:
     hub = config.hub_dir()
     info = hub_io.describe(hub)
     print(f"hub: {hub} ({info.branch} @ {info.commit})")
@@ -265,19 +266,27 @@ def main() -> int:
     locs = hub_io.read_locations(hub)
     loc_table = location_table(locs)
     allowed = set(rc.locations)
-    target = hub_io.read_target_data(hub)
-    target = target[target["location"].isin(allowed)]
     metadata = hub_io.read_model_metadata(hub)
 
     out_dir = config.DATA_DIR
-    if out_dir != config.GEO_SRC.parent.resolve():   # building outside the repo's data/: bring the boundaries along
-        out_dir.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(config.GEO_SRC, out_dir / "geo", dirs_exist_ok=True)
-    for sub in ("observed", "rounds", "trend"):
-        shutil.rmtree(out_dir / sub, ignore_errors=True)
-    obs_info = build_observed(target, out_dir)
-    stamp_geo_codes(locs, out_dir, hub_io.read_hz_dhis2(hub))
-    versions = obs_info["versions"]
+    rounds_out = []
+    if rebuild_rounds is None:
+        if out_dir != config.GEO_SRC.parent.resolve():
+            out_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(config.GEO_SRC, out_dir / "geo", dirs_exist_ok=True)
+        for sub in ("observed", "rounds", "trend"):
+            if (out_dir / sub).exists():
+                shutil.rmtree(out_dir / sub)
+        target = hub_io.read_target_data(hub)
+        versions = build_observed(target[target["location"].isin(allowed)], out_dir)["versions"]
+        stamp_geo_codes(locs, out_dir, hub_io.read_hz_dhis2(hub))
+    else:
+        previous = json.loads((out_dir / "manifest.json").read_text())
+        versions = previous["as_of_versions"]
+        rounds_out = [r for r in previous["rounds"] if r["reference_date"] not in rebuild_rounds]
+        for ref in rebuild_rounds:
+            for sub in ("rounds", "trend"):
+                (out_dir / sub / f"{ref}.json").unlink(missing_ok=True)
 
     # ---- collect submissions: {(model_id, reference_date): DataFrame}
     subs: dict[tuple[str, str], pd.DataFrame] = {}
@@ -286,6 +295,8 @@ def main() -> int:
     rt_subs: dict[tuple[str, str], dict] = {}
     rt_qf: dict[tuple[str, str], dict] = {}
     for model_id, ref, path in real_files:
+        if rebuild_rounds is not None and ref not in rebuild_rounds:
+            continue
         raw = hub_io.read_submission_file(path)
         rt = hub_io.read_rt_submission(path, warn=lambda m: print(f"NOTE {m}"), raw=raw)
         if rt is not None:
@@ -312,7 +323,6 @@ def main() -> int:
     print(f"ENSEMBLE_SOURCE={config.ENSEMBLE_SOURCE}; hub ensemble: {hub_ensemble_id or 'none'}")
 
     # ---- per round summaries
-    rounds_out = []
     by_round: dict[str, dict[str, pd.DataFrame]] = {}
     for (mid, ref), df in subs.items():
         by_round.setdefault(ref, {})[mid] = df
@@ -381,7 +391,9 @@ def main() -> int:
               f"ensemble: {ens_source or 'none'}; model x location summaries: {n_loc_type}; {size_kb} KB")
 
     used = {m for r in rounds_out for m in r["models"]}
-    write_json(out_dir / "models.json", {m: metadata[m] for m in sorted(used)})
+    if any(r.get(key) == "dashboard" for r in rounds_out for key in ("ensemble_source", "rt_ensemble_source")):
+        metadata[config.DASHBOARD_ENSEMBLE_ID] = dashboard_ensemble_metadata()
+    write_json(out_dir / "models.json", {m: metadata.get(m) or default_metadata(m) for m in sorted(used)})
 
     # location table with cumulative cases in the latest data version; provinces and zones sorted by cases
     latest = versions[-1]
@@ -411,4 +423,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--rebuild-rounds", nargs="+", type=lambda value: iso(d(value)),
+                        help="Rebuild these reference dates from a compatible deployed data directory.")
+    args = parser.parse_args()
+    sys.exit(main(set(args.rebuild_rounds) if args.rebuild_rounds else None))
