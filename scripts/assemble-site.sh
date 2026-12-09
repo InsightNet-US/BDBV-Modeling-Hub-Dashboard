@@ -16,11 +16,14 @@ src=${pvdir:-$PWD}
 hash=$(python3 -c 'import hashlib, os, sys; print(hashlib.sha256(os.environ.get("PREVIEW_PASSPHRASE", "testme").strip().encode()).hexdigest())')
 [[ $hash =~ ^[0-9a-f]{64}$ ]] || { echo "assemble-site: could not hash the preview passphrase" >&2; exit 1; }
 rm -rf "$out"; mkdir -p "$out/preview"
-# pages: index.html always; other top-level pages (evaluation.html, unlinked) when that checkout has them
+# pages: index.html always; other top-level pages (evaluation.html, unlinked) when that checkout has them.
+# The live root publishes only LIVE_PAGES (set in the workflow; evaluation.html stays preview-only until it
+# is linked); the preview copy publishes every page its branch has.
 PAGES="index.html evaluation.html"
+LIVE_PAGES=${LIVE_PAGES:-index.html}
 cp -r assets data "$out/"; cp -r "$src/assets" "$src/data" "$out/preview/"
 for p in $PAGES; do
-  if [ -f "$p" ]; then
+  if [ -f "$p" ] && [[ " $LIVE_PAGES " == *" $p "* ]]; then
     cp "$p" "$out/"
     # cache-bust local assets so browsers pick up new JS/CSS on every deploy
     sed -i.bak "s/?v=dev/?v=$stamp/g" "$out/$p"

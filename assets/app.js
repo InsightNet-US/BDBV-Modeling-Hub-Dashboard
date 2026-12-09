@@ -477,29 +477,7 @@ function renderPreviewStatus() {
 }
 /* Preview gate: a phrase whose SHA-256 the assembler wrote into the page, remembered per browser. It only
    keeps people from stumbling onto unfinished features; nothing on a static site is secret. */
-const GATE_KEY = 'bdbv-preview-unlocked';
-try { localStorage.removeItem('bdbv-mock-unlocked'); } catch (e) { /* fine */ }   // key of the former synthetic copy
-async function sha256(s) {
-  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
-  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
-}
-function gate(hash) {
-  let have = null; try { have = localStorage.getItem(GATE_KEY); } catch (e) { /* storage blocked: ask every time */ }
-  if (have === hash) return Promise.resolve();
-  const g = $('gate'), inp = $('gateInput'), err = $('gateErr');
-  g.classList.remove('hidden'); inp.focus();
-  return new Promise(resolve => {
-    const go = async () => {
-      if (!(crypto && crypto.subtle)) { err.textContent = t('gate.https'); return; }
-      if (await sha256(inp.value.trim()) === hash) {
-        try { localStorage.setItem(GATE_KEY, hash); } catch (e) { /* fine */ }
-        g.classList.add('hidden'); resolve();
-      } else { err.textContent = t('gate.wrong'); inp.select(); }
-    };
-    $('gateBtn').addEventListener('click', go);
-    inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
-  });
-}
+/* gate(hash): assets/gate.js (shared with evaluation.html) */
 /* Language: English and French. The choice is remembered per browser; ?lang=xx in the URL overrides it. */
 const LANG_KEY = 'bdbv-lang';
 function setLang(lang, store) {
@@ -525,9 +503,6 @@ function buildHeader() {
     provinces().map(l => `<option value="${l.code}">${l.name}${l.total ? ` (${fmtN(l.total)})` : ''}</option>`).join('');
   ls.value = locProvince(S.location) || NATIONAL;
   buildZoneSelect(locProvince(S.location));
-  // separate spans so the footer wraps between items, not mid-sentence
-  $('footProv').innerHTML = [t('foot.hub', { repo: manifest.hub.repo, branch: manifest.hub.branch, commit: manifest.hub.commit }),
-    t('foot.latest', { d: `<b>${manifest.latest_as_of}</b>` }), t('foot.built', { d: manifest.generated_at.replace('T', ' ').replace('Z', ' UTC') })].filter(Boolean).map(x => `<span>${x}</span>`).join('');
   buildPanelsMenu(); refreshPanelButtons();
 }
 async function init() {

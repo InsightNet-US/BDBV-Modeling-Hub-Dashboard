@@ -29,7 +29,7 @@ Try it: the French interface is on the live dashboard, add `?lang=fr` to the add
 
 | Where | English | French | Example (French) |
 |---|---|---|---|
-| after the title "BDBV Modeling Hub" | · nowcasts & forecasts of weekly confirmed cases | · estimations en temps réel et prévisions des cas confirmés hebdomadaires | · estimations en temps réel et prévisions des cas confirmés hebdomadaires |
+| after the title "BDBV Modeling Hub" (the * points to the footnote foot.casesNote) | · nowcasts & forecasts of weekly confirmed cases* | · estimations en temps réel et prévisions des cas confirmés hebdomadaires* | · estimations en temps réel et prévisions des cas confirmés hebdomadaires* |
 |  | · estimates of the effective reproduction number (Rt) | · estimations du nombre de reproduction effectif (Rt) | · estimations du nombre de reproduction effectif (Rt) |
 | start of the header sentence "Projections of [Cases\|Rt] from [round], data as of …" | Projections of | Projections | Projections |
 | in that sentence, before the round selector | from | au | au |
@@ -132,7 +132,7 @@ Try it: the French interface is on the live dashboard, add `?lang=fr` to the add
 
 | Where | English | French | Example (French) |
 |---|---|---|---|
-|  | Weekly confirmed cases | Cas confirmés hebdomadaires | Cas confirmés hebdomadaires |
+|  | Weekly confirmed cases* | Cas confirmés hebdomadaires* | Cas confirmés hebdomadaires* |
 | legend | reported (as of {d}) | déclarés (au {d}) | déclarés (au 24 oct.) |
 | legend | week in progress | semaine en cours | semaine en cours |
 | legend when the round shown is older than the latest release | reported since (as of {d}) | déclarés depuis (au {d}) | déclarés depuis (au 24 oct.) |
@@ -364,12 +364,10 @@ Try it: the French interface is on the live dashboard, add `?lang=fr` to the add
 
 | Where | English | French | Example (French) |
 |---|---|---|---|
-| footer provenance | Hub {repo}@{branch} ({commit}) | Hub {repo}@{branch} ({commit}) | Hub InsightNet-US/BDBV-Modeling-Hub@main (07b9844) |
-| footer provenance (ISO date kept) | latest target data as of {d} | dernières données observées au {d} | dernières données observées au 24 oct. |
-| footer provenance | built {d} | mis à jour le {d} | mis à jour le 24 oct. |
 |  | Boundaries:  | Limites administratives :  | Limites administratives :  |
 |  |  (DRC Ministry of Health zones, as on the INRB dashboard) ·  |  (zones de santé du ministère de la Santé, comme sur le tableau de bord de l’INRB) ·  |  (zones de santé du ministère de la Santé, comme sur le tableau de bord de l’INRB) ·  |
 |  | Hub repository | Dépôt du hub | Dépôt du hub |
+| footnote at the bottom of the page in the Cases view, for the * after "confirmed cases" in the header and the weekly chart title | * Confirmed cases may not reflect the underlying number of infections. | * Les cas confirmés peuvent ne pas refléter le nombre réel d’infections. | * Les cas confirmés peuvent ne pas refléter le nombre réel d’infections. |
 |  | Partners | Partenaires | Partenaires |
 | hover text of the INSP + KSPH logos | Institut National de Santé Publique (DRC), the Kinshasa School of Public Health and ANICNS | Institut National de Santé Publique (RDC), École de Santé Publique de Kinshasa et ANICNS | Institut National de Santé Publique (RDC), École de Santé Publique de Kinshasa et ANICNS |
 | hover text of the KSPH logo | Kinshasa School of Public Health | École de Santé Publique de Kinshasa | École de Santé Publique de Kinshasa |

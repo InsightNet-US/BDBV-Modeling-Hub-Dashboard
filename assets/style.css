@@ -196,7 +196,6 @@ footer{display:flex;align-items:center;gap:24px;padding:4px 20px;min-height:var(
 @media (max-width:1000px){ footer{flex-wrap:wrap;gap:6px 24px} }
 footer .spacer{flex:1}
 .footinfo{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:2px 14px;line-height:1.35}
-#footProv{display:contents}
 /* partner strip: muted marks that recover full colour on hover (cf. the INRB and IDCUP dashboards) */
 .partners{display:inline-flex;align-items:center;gap:22px;flex-shrink:0}
 .partner-group{display:inline-flex;align-items:center;gap:14px}
@@ -240,3 +239,6 @@ footer .spacer{flex:1}
   .grid.no-left{grid-template-rows:520px}
   header{padding:10px 16px}
 }
+/* footnote for the * after "confirmed cases" (Cases view only; the Rt view has no asterisk) */
+.footinfo .casesnote{flex-basis:100%}
+body.view-rt .footinfo .casesnote{display:none}
