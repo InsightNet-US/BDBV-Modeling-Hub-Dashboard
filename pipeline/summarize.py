@@ -223,35 +223,6 @@ def summarize_location(mat: np.ndarray, weeks: list[str], reference_date: str,
     return out
 
 
-def stack_members(members: dict[str, tuple[np.ndarray, list[str]]]):
-    """Stack several models' trajectories for one location on the union of their weeks (linear pool).
-
-    Returns (matrix, presence, weeks, row_model): rows of every member (incomplete trajectories dropped),
-    a value of 0 and presence False where the row's model did not submit the week, and the model id of
-    each row. Members are taken in sorted order.
-    """
-    weeks = sorted({w for _, wk in members.values() for w in wk})
-    widx = {w: i for i, w in enumerate(weeks)}
-    blocks, pres, ids = [], [], []
-    for mid in sorted(members):
-        mat, wk = members[mid]
-        mat = _complete_rows(np.asarray(mat, dtype=float))
-        full = np.zeros((mat.shape[0], len(weeks)))
-        p = np.zeros((mat.shape[0], len(weeks)), dtype=bool)
-        for j, w in enumerate(wk):
-            full[:, widx[w]] = mat[:, j]
-            p[:, widx[w]] = True
-        blocks.append(full)
-        pres.append(p)
-        ids += [mid] * mat.shape[0]
-    return np.vstack(blocks), np.vstack(pres), weeks, np.array(ids, dtype=object)
-
-
-def pres_all_models_per_week(pres: np.ndarray, row_model: np.ndarray) -> np.ndarray:
-    """Number of members that submitted each week (columns of a stack_members presence matrix)."""
-    return np.array([len(set(row_model[pres[:, j]])) for j in range(pres.shape[1])], dtype=int)
-
-
 def pool_members(members: dict[str, tuple[np.ndarray, list[str]]], reference_date: str,
                  observed: dict[str, float], horizons=config.HORIZONS) -> dict:
     """Linear-pool ensemble of several models for one location (hubEnsemble::linear_pool on samples).
@@ -263,13 +234,23 @@ def pool_members(members: dict[str, tuple[np.ndarray, list[str]]], reference_dat
     a row's own model did not submit) and summarised over the pool.
     """
     R = d(reference_date)
-    mat_all, pres_all, weeks, row_model = stack_members(members)
-    n_models_wk = pres_all_models_per_week(pres_all, row_model)
-    fixed = []
+    weeks = sorted({w for _, wk in members.values() for w in wk})
+    widx = {w: i for i, w in enumerate(weeks)}
+    blocks, pres, fixed, n_models_wk = [], [], [], np.zeros(len(weeks), dtype=int)
     for mid in sorted(members):
-        wk = set(members[mid][1])
-        obs_fixed = sum(v for w, v in observed.items() if d(w) < R and w not in wk)
-        fixed.append(np.full(int(np.sum(row_model == mid)), float(obs_fixed)))
+        mat, wk = members[mid]
+        mat = _complete_rows(np.asarray(mat, dtype=float))
+        full = np.zeros((mat.shape[0], len(weeks)))
+        p = np.zeros((mat.shape[0], len(weeks)), dtype=bool)
+        for j, w in enumerate(wk):
+            full[:, widx[w]] = mat[:, j]
+            p[:, widx[w]] = True
+            n_models_wk[widx[w]] += 1
+        obs_fixed = sum(v for w, v in observed.items() if d(w) < R and w not in set(wk))
+        blocks.append(full)
+        pres.append(p)
+        fixed.append(np.full(mat.shape[0], float(obs_fixed)))
+    mat_all, pres_all = np.vstack(blocks), np.vstack(pres)
     out = _summaries(mat_all, weeks, reference_date, pres_all, np.concatenate(fixed), horizons)
     out["trend"] = trend_probs(mat_all, pres_all, weeks, reference_date, horizons)
     out["trend_grid"] = trend_grid(mat_all, pres_all, weeks, reference_date, horizons)
