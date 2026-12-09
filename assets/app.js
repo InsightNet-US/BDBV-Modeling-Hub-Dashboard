@@ -503,9 +503,6 @@ function buildHeader() {
     provinces().map(l => `<option value="${l.code}">${l.name}${l.total ? ` (${fmtN(l.total)})` : ''}</option>`).join('');
   ls.value = locProvince(S.location) || NATIONAL;
   buildZoneSelect(locProvince(S.location));
-  // separate spans so the footer wraps between items, not mid-sentence
-  $('footProv').innerHTML = [t('foot.hub', { repo: manifest.hub.repo, branch: manifest.hub.branch, commit: manifest.hub.commit }),
-    t('foot.latest', { d: `<b>${manifest.latest_as_of}</b>` }), t('foot.built', { d: manifest.generated_at.replace('T', ' ').replace('Z', ' UTC') })].filter(Boolean).map(x => `<span>${x}</span>`).join('');
   buildPanelsMenu(); refreshPanelButtons();
 }
 async function init() {

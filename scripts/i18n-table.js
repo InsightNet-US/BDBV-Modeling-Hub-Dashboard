@@ -49,7 +49,7 @@ const WHERE = {
   'map.missingProvinces': 'map subtitle', 'map.missingZones': 'map subtitle', 'map.tipNotInHub': 'tooltip of an unmatched zone polygon', 'map.ctxZone': 'tooltip heading suffix for a zone',
   'map.actBack': 'tooltip last line', 'map.actClear': 'tooltip last line', 'map.actSelect': 'tooltip last line', 'map.zoomIn': 'hover text of the + button', 'map.zoomOut': 'hover text of the − button',
   'drawer.sub': 'under the drawer title', 'drawer.englishNote': 'under the drawer title (French only)', 'drawer.data': 'data inputs line of a model', 'drawer.nloc': 'last line of a model', 'drawer.tagEns': 'small tag after a model name',
-  'foot.hub': 'footer provenance', 'foot.latest': 'footer provenance (ISO date kept)', 'foot.built': 'footer provenance', 'foot.pgInsp': 'hover text of the INSP + KSPH logos', 'foot.ksph': 'hover text of the KSPH logo',
+  'foot.pgInsp': 'hover text of the INSP + KSPH logos', 'foot.ksph': 'hover text of the KSPH logo',
   'panels.btn': 'toolbar button opening the panel menu', 'panels.weekly': 'panel name in the menu and button labels', 'panels.cum': 'panel name in the menu and button labels', 'panels.map': 'panel name in the menu and button labels',
   'panels.reset': 'entry of the panel menu', 'panels.copy': 'entry of the panel menu', 'panels.copied': 'confirmation after copying', 'panels.hide': 'hover text of the × button in a panel header',
   'panels.allHidden': 'note shown when every panel is hidden', 'panels.show': 'button under that note', 'panels.vsplit': 'hover text of the gutter between the charts and the map', 'panels.hsplit': 'hover text of the gutter between the two charts',

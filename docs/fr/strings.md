@@ -364,9 +364,6 @@ Try it: the French interface is on the live dashboard, add `?lang=fr` to the add
 
 | Where | English | French | Example (French) |
 |---|---|---|---|
-| footer provenance | Hub {repo}@{branch} ({commit}) | Hub {repo}@{branch} ({commit}) | Hub InsightNet-US/BDBV-Modeling-Hub@main (07b9844) |
-| footer provenance (ISO date kept) | latest target data as of {d} | dernières données observées au {d} | dernières données observées au 24 oct. |
-| footer provenance | built {d} | mis à jour le {d} | mis à jour le 24 oct. |
 |  | Boundaries:  | Limites administratives :  | Limites administratives :  |
 |  |  (DRC Ministry of Health zones, as on the INRB dashboard) ·  |  (zones de santé du ministère de la Santé, comme sur le tableau de bord de l’INRB) ·  |  (zones de santé du ministère de la Santé, comme sur le tableau de bord de l’INRB) ·  |
 |  | Hub repository | Dépôt du hub | Dépôt du hub |
